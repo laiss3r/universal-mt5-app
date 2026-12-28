@@ -22,6 +22,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -31,12 +32,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universalm5.app.domain.model.ConnectionState
 import com.universalm5.app.ui.theme.UniversalTheme
+import com.universalm5.app.ui.theme.UniversalTypography
 
 @Composable
 fun AppText(
     text: String,
     modifier: Modifier = Modifier,
-    size: TextUnit = 14.sp,
+    size: TextUnit = 15.sp,
     weight: FontWeight = FontWeight.Normal,
     secondary: Boolean = false
 ) {
@@ -47,11 +49,13 @@ fun AppText(
         style = TextStyle(
             color = if (secondary) c.textSecondary else c.textPrimary,
             fontSize = size,
-            fontWeight = weight
+            fontWeight = weight,
+            letterSpacing = if (size >= 20.sp) (-0.4).sp else (-0.1).sp
         )
     )
 }
 
+/** iOS 27 Liquid Glass surface card with specular edge border. */
 @Composable
 fun AppCard(
     modifier: Modifier = Modifier,
@@ -60,20 +64,30 @@ fun AppCard(
     content: @Composable () -> Unit
 ) {
     val c = UniversalTheme.colors
-    val shape = RoundedCornerShape(14.dp)
-    val bg = if (selected) c.surfaceElevated else c.surface
-    val borderColor = if (selected) c.textPrimary else c.border
+    val shape = RoundedCornerShape(22.dp)
+    val bgBrush = Brush.verticalGradient(
+        colors = listOf(
+            if (selected) c.glassElevated else c.glassSurface,
+            c.glassSurface
+        )
+    )
+    val borderStroke = if (selected) {
+        BorderStroke(1.2.dp, c.textPrimary)
+    } else {
+        BorderStroke(0.8.dp, c.glassBorder)
+    }
     val base = modifier
         .fillMaxWidth()
         .clip(shape)
-        .background(bg)
-        .border(BorderStroke(1.dp, borderColor), shape)
+        .background(bgBrush)
+        .border(borderStroke, shape)
     val clickableMod = if (onClick != null) base.clickable { onClick() } else base
-    Box(modifier = clickableMod.padding(14.dp)) {
+    Box(modifier = clickableMod.padding(16.dp)) {
         content()
     }
 }
 
+/** iOS capsule primary button. */
 @Composable
 fun AppPrimaryButton(
     text: String,
@@ -81,10 +95,10 @@ fun AppPrimaryButton(
     modifier: Modifier = Modifier
 ) {
     val c = UniversalTheme.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(26.dp)
     Box(
         modifier = modifier
-            .height(46.dp)
+            .height(50.dp)
             .clip(shape)
             .background(c.actionBg)
             .clickable { onClick() },
@@ -94,13 +108,15 @@ fun AppPrimaryButton(
             text = text,
             style = TextStyle(
                 color = c.actionFg,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = (-0.2).sp
             )
         )
     }
 }
 
+/** iOS frosted glass secondary capsule button. */
 @Composable
 fun AppOutlineButton(
     text: String,
@@ -108,19 +124,21 @@ fun AppOutlineButton(
     modifier: Modifier = Modifier
 ) {
     val c = UniversalTheme.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(26.dp)
     Box(
         modifier = modifier
-            .height(46.dp)
+            .height(50.dp)
             .clip(shape)
-            .border(BorderStroke(1.dp, c.border), shape)
+            .background(c.glassSurface)
+            .border(BorderStroke(0.8.dp, c.glassBorder), shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        AppText(text = text, size = 14.sp, weight = FontWeight.Medium)
+        AppText(text = text, size = 15.sp, weight = FontWeight.Medium)
     }
 }
 
+/** iOS segmented/pill chip. */
 @Composable
 fun AppChip(
     text: String,
@@ -128,26 +146,27 @@ fun AppChip(
     onClick: () -> Unit
 ) {
     val c = UniversalTheme.colors
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(18.dp)
     Box(
         modifier = Modifier
             .clip(shape)
-            .background(if (selected) c.actionBg else c.surface)
-            .border(BorderStroke(1.dp, if (selected) c.actionBg else c.border), shape)
+            .background(if (selected) c.actionBg else c.glassSurface)
+            .border(BorderStroke(0.8.dp, if (selected) c.actionBg else c.glassBorder), shape)
             .clickable { onClick() }
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 9.dp)
     ) {
         BasicText(
             text = text,
             style = TextStyle(
                 color = if (selected) c.actionFg else c.textPrimary,
-                fontSize = 12.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                fontSize = 13.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             )
         )
     }
 }
 
+/** iOS grouped text field. */
 @Composable
 fun AppTextField(
     label: String,
@@ -160,38 +179,47 @@ fun AppTextField(
     onTrailingAction: (() -> Unit)? = null
 ) {
     val c = UniversalTheme.colors
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(16.dp)
     Column(modifier = modifier.fillMaxWidth()) {
-        AppText(text = label, size = 12.sp, weight = FontWeight.Medium, secondary = true)
-        Spacer(modifier = Modifier.height(6.dp))
+        BasicText(
+            text = label,
+            style = UniversalTypography.footnote.copy(
+                color = c.textSecondary,
+                fontWeight = FontWeight.Medium
+            ),
+            modifier = Modifier.padding(start = 4.dp, bottom = 6.dp)
+        )
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(shape)
-                .background(c.surface)
-                .border(BorderStroke(1.dp, c.border), shape)
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .background(c.glassSurface)
+                .border(BorderStroke(0.8.dp, c.glassBorder), shape)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 if (value.isEmpty() && placeholder.isNotEmpty()) {
-                    AppText(text = placeholder, size = 14.sp, secondary = true)
+                    BasicText(
+                        text = placeholder,
+                        style = UniversalTypography.body.copy(color = c.textTertiary)
+                    )
                 }
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
                     singleLine = true,
                     visualTransformation = visualTransformation,
-                    textStyle = TextStyle(color = c.textPrimary, fontSize = 14.sp),
+                    textStyle = UniversalTypography.body.copy(color = c.textPrimary),
                     cursorBrush = SolidColor(c.textPrimary),
                     modifier = Modifier.fillMaxWidth()
                 )
             }
             if (trailingActionText != null && onTrailingAction != null) {
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
                 AppText(
                     text = trailingActionText,
-                    size = 12.sp,
+                    size = 13.sp,
                     weight = FontWeight.SemiBold,
                     modifier = Modifier.clickable { onTrailingAction() }
                 )
@@ -200,6 +228,7 @@ fun AppTextField(
     }
 }
 
+/** iOS capsule switch toggle. */
 @Composable
 fun AppToggle(
     checked: Boolean,
@@ -208,40 +237,55 @@ fun AppToggle(
     val c = UniversalTheme.colors
     Box(
         modifier = Modifier
-            .width(48.dp)
-            .height(28.dp)
+            .width(51.dp)
+            .height(31.dp)
             .clip(CircleShape)
-            .background(if (checked) c.actionBg else c.surfaceElevated)
-            .border(BorderStroke(1.dp, c.border), CircleShape)
+            .background(if (checked) c.actionBg else c.glassElevated)
+            .border(BorderStroke(0.8.dp, c.glassBorder), CircleShape)
             .clickable { onCheckedChange(!checked) }
-            .padding(3.dp),
+            .padding(2.dp),
         contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .size(27.dp)
                 .clip(CircleShape)
-                .background(if (checked) c.actionFg else c.textSecondary)
+                .background(if (checked) c.actionFg else c.textPrimary)
         )
     }
 }
 
 @Composable
 fun ConnectionStatusCard(state: ConnectionState, modifier: Modifier = Modifier) {
+    val c = UniversalTheme.colors
     AppCard(modifier = modifier) {
         Column {
-            AppText(text = "Connection Status", size = 15.sp, weight = FontWeight.SemiBold)
-            Spacer(modifier = Modifier.height(10.dp))
+            BasicText(
+                text = "Connection Status",
+                style = UniversalTypography.headline.copy(color = c.textPrimary)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             StatusRow("Android → Companion Agent", state.androidToCompanion)
-            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+                    .height(0.6.dp)
+                    .background(c.separator)
+            )
             StatusRow("Companion → MT5 Terminal", state.companionToTerminal)
-            Spacer(modifier = Modifier.height(8.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 10.dp)
+                    .height(0.6.dp)
+                    .background(c.separator)
+            )
             StatusRow("MT5 Terminal → Broker", state.terminalToBroker)
-            Spacer(modifier = Modifier.height(10.dp))
-            AppText(
-                text = "${state.statusCode}: ${state.detail}",
-                size = 11.sp,
-                secondary = true
+            Spacer(modifier = Modifier.height(12.dp))
+            BasicText(
+                text = "${state.statusCode} · ${state.detail}",
+                style = UniversalTypography.footnote.copy(color = c.textSecondary)
             )
         }
     }
@@ -258,30 +302,41 @@ private fun StatusRow(label: String, connected: Boolean) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(10.dp)
+                    .size(9.dp)
                     .clip(CircleShape)
-                    .background(if (connected) c.textPrimary else c.surfaceElevated)
+                    .background(if (connected) c.textPrimary else c.glassElevated)
                     .border(BorderStroke(1.dp, if (connected) c.textPrimary else c.textSecondary), CircleShape)
             )
-            Spacer(modifier = Modifier.width(8.dp))
-            AppText(text = label, size = 13.sp)
+            Spacer(modifier = Modifier.width(10.dp))
+            BasicText(
+                text = label,
+                style = UniversalTypography.body.copy(color = c.textPrimary)
+            )
         }
-        AppText(
+        BasicText(
             text = if (connected) "Connected" else "Offline",
-            size = 12.sp,
-            weight = if (connected) FontWeight.SemiBold else FontWeight.Normal,
-            secondary = !connected
+            style = UniversalTypography.subheadline.copy(
+                color = if (connected) c.textPrimary else c.textSecondary,
+                fontWeight = if (connected) FontWeight.SemiBold else FontWeight.Normal
+            )
         )
     }
 }
 
 @Composable
 fun MetricTile(title: String, value: String, modifier: Modifier = Modifier) {
+    val c = UniversalTheme.colors
     AppCard(modifier = modifier) {
         Column {
-            AppText(text = title, size = 11.sp, secondary = true)
+            BasicText(
+                text = title,
+                style = UniversalTypography.caption.copy(color = c.textSecondary)
+            )
             Spacer(modifier = Modifier.height(6.dp))
-            AppText(text = value, size = 18.sp, weight = FontWeight.Bold)
+            BasicText(
+                text = value,
+                style = UniversalTypography.title2.copy(color = c.textPrimary)
+            )
         }
     }
 }

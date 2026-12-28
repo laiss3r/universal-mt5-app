@@ -126,38 +126,46 @@ fun UniversalMT5Root(
             }
         }
 
-        // Custom monochrome bottom navigation bar (zero Material dependency)
-        Row(
+        // iOS 27 floating Liquid Glass tab bar
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(64.dp)
-                .background(c.surface)
-                .border(width = 1.dp, color = c.border)
-                .padding(horizontal = 6.dp),
-            horizontalArrangement = Arrangement.SpaceAround,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            BottomTab.entries.forEach { tab ->
-                val isSelected = !showLinking && selectedTab == tab
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) c.actionBg else c.surface)
-                        .clickable {
-                            showLinking = false
-                            selectedTab = tab
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    BasicText(
-                        text = tab.label,
-                        style = TextStyle(
-                            color = if (isSelected) c.actionFg else c.textSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .clip(RoundedCornerShape(30.dp))
+                    .background(c.glassSurface)
+                    .border(width = 0.8.dp, color = c.glassBorder, shape = RoundedCornerShape(30.dp))
+                    .padding(horizontal = 6.dp),
+                horizontalArrangement = Arrangement.SpaceAround,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                BottomTab.entries.forEach { tab ->
+                    val isSelected = !showLinking && selectedTab == tab
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(24.dp))
+                            .background(if (isSelected) c.actionBg else c.glassSurface.copy(alpha = 0f))
+                            .clickable {
+                                showLinking = false
+                                selectedTab = tab
+                            }
+                            .padding(horizontal = 13.dp, vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        BasicText(
+                            text = tab.label,
+                            style = TextStyle(
+                                color = if (isSelected) c.actionFg else c.textSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                letterSpacing = 0.1.sp
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
