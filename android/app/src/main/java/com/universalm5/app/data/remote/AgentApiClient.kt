@@ -133,4 +133,78 @@ class AgentApiClient(
             )
         }
     }
+
+    suspend fun fetchAccountSummary(): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val token = bearerToken ?: return@withContext Result.failure(IllegalStateException("Device not paired."))
+        val req = Request.Builder()
+            .url("${normalizedBase()}/api/v1/account/summary")
+            .addHeader("Authorization", "Bearer $token")
+            .get()
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("HTTP ${res.code} loading account summary.")
+                JSONObject(res.body?.string().orEmpty())
+            }
+        }
+    }
+
+    suspend fun fetchRates(symbol: String, timeframe: String, count: Int = 60): Result<String> = withContext(Dispatchers.IO) {
+        val token = bearerToken ?: return@withContext Result.failure(IllegalStateException("Device not paired."))
+        val req = Request.Builder()
+            .url("${normalizedBase()}/api/v1/market/rates?symbol=$symbol&timeframe=$timeframe&count=$count")
+            .addHeader("Authorization", "Bearer $token")
+            .get()
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("HTTP ${res.code} loading market rates.")
+                res.body?.string().orEmpty()
+            }
+        }
+    }
+
+    suspend fun placeMarketOrder(
+        symbol: String,
+        side: String,
+        volume: Double,
+        sl: Double? = null,
+        tp: Double? = null,
+        idempotencyKey: String = java.util.UUID.randomUUID().toString()
+    ): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val token = bearerToken ?: return@withContext Result.failure(IllegalStateException("Device not paired."))
+        val payload = JSONObject()
+            .put("symbol", symbol)
+            .put("side", side.lowercase())
+            .put("volume", volume)
+            .put("idempotency_key", idempotencyKey)
+        if (sl != null) payload.put("sl", sl)
+        if (tp != null) payload.put("tp", tp)
+        val req = Request.Builder()
+            .url("${normalizedBase()}/api/v1/trade/market")
+            .addHeader("Authorization", "Bearer $token")
+            .post(payload.toString().toRequestBody(jsonMedia))
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("Order rejected (HTTP ${res.code}).")
+                JSONObject(res.body?.string().orEmpty())
+            }
+        }
+    }
+
+    suspend fun triggerEmergencyStop(): Result<JSONObject> = withContext(Dispatchers.IO) {
+        val token = bearerToken ?: return@withContext Result.failure(IllegalStateException("Device not paired."))
+        val req = Request.Builder()
+            .url("${normalizedBase()}/api/v1/risk/emergency-stop")
+            .addHeader("Authorization", "Bearer $token")
+            .post("{}".toRequestBody(jsonMedia))
+            .build()
+        runCatching {
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) error("Emergency stop failed (HTTP ${res.code}).")
+                JSONObject(res.body?.string().orEmpty())
+            }
+        }
+    }
 }

@@ -78,9 +78,9 @@ class AgentWebSocketClient(
             else -> "ws://$baseUrl"
         }
         return if (!token.isNullOrBlank()) {
-            "$wsBase/ws?token=$token"
+            "$wsBase/ws/live?token=$token"
         } else {
-            "$wsBase/ws"
+            "$wsBase/ws/live"
         }
     }
 
