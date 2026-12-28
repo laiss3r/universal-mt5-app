@@ -1,0 +1,50 @@
+name: Windows Companion CI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'windows-agent/**'
+      - '.github/workflows/windows-agent.yml'
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'windows-agent/**'
+
+jobs:
+  test-and-package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: windows-agent
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: Run automated tests
+        run: pytest -v
+
+      - name: Package with PyInstaller
+        run: pyinstaller universal_mt5_agent.spec --noconfirm
+
+      - name: Create distribution ZIP
+        shell: pwsh
+        run: Compress-Archive -Path dist\UniversalMT5Companion.exe -DestinationPath dist\UniversalMT5Companion-windows.zip -Force
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: universal-mt5-windows-companion
+          path: |
+            windows-agent/dist/UniversalMT5Companion.exe
+            windows-agent/dist/UniversalMT5Companion-windows.zip
