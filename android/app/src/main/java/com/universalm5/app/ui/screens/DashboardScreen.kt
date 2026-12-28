@@ -10,16 +10,16 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universalm5.app.domain.model.AccountSummary
 import com.universalm5.app.domain.model.ConnectionState
+import com.universalm5.app.ui.components.AppOutlineButton
+import com.universalm5.app.ui.components.AppPrimaryButton
+import com.universalm5.app.ui.components.AppText
 import com.universalm5.app.ui.components.ConnectionStatusCard
 import com.universalm5.app.ui.components.MetricTile
 
@@ -36,20 +36,13 @@ fun DashboardScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text(
-            text = "UNIVERSAL MT5",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Free, local-first MT5 remote terminal & trading",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        AppText(text = "UNIVERSAL MT5", size = 22.sp, weight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(2.dp))
+        AppText(text = "Free, local-first MT5 remote terminal & trading", size = 12.sp, secondary = true)
         Spacer(modifier = Modifier.height(16.dp))
 
         ConnectionStatusCard(state = connectionState)
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
         val na = "—"
         fun fmt(v: Double?): String = if (v == null) na else String.format("%.2f", v)
@@ -71,12 +64,8 @@ fun DashboardScreen(
         Spacer(modifier = Modifier.height(16.dp))
 
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = onLinkAccount, modifier = Modifier.weight(1f)) {
-                Text("Link MT5 Account")
-            }
-            OutlinedButton(onClick = onRefresh, modifier = Modifier.weight(1f)) {
-                Text("Refresh")
-            }
+            AppPrimaryButton(text = "Link MT5 Account", onClick = onLinkAccount, modifier = Modifier.weight(1f))
+            AppOutlineButton(text = "Refresh", onClick = onRefresh, modifier = Modifier.weight(1f))
         }
     }
 }

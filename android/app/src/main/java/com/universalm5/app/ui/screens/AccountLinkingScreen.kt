@@ -1,7 +1,5 @@
 package com.universalm5.app.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,17 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,10 +21,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universalm5.app.core.util.CredentialParser
 import com.universalm5.app.data.repository.BrokerRegistry
 import com.universalm5.app.domain.model.AccountType
 import com.universalm5.app.domain.model.TerminalPlatform
+import com.universalm5.app.ui.components.AppCard
+import com.universalm5.app.ui.components.AppChip
+import com.universalm5.app.ui.components.AppOutlineButton
+import com.universalm5.app.ui.components.AppPrimaryButton
+import com.universalm5.app.ui.components.AppText
+import com.universalm5.app.ui.components.AppTextField
 
 @Composable
 fun AccountLinkingScreen(
@@ -59,48 +54,29 @@ fun AccountLinkingScreen(
             .verticalScroll(rememberScrollState())
             .padding(16.dp)
     ) {
-        Text(
-            text = "Link MT5 Account",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold
-        )
-        Text(
-            text = "Select your terminal environment and enter credentials",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        AppText(text = "Link MT5 Account", size = 22.sp, weight = FontWeight.Bold)
+        Spacer(modifier = Modifier.height(2.dp))
+        AppText(text = "Select your terminal environment and enter credentials", size = 12.sp, secondary = true)
         Spacer(modifier = Modifier.height(14.dp))
 
-        // Selectable Terminal Cards
         TerminalPlatform.entries.forEach { platform ->
-            val selected = selectedPlatform == platform
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 4.dp)
-                    .clickable { selectedPlatform = platform },
-                shape = RoundedCornerShape(14.dp),
-                border = if (selected) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null,
-                colors = CardDefaults.cardColors(
-                    containerColor = if (selected) MaterialTheme.colorScheme.surfaceVariant
-                    else MaterialTheme.colorScheme.surface
-                )
+            AppCard(
+                selected = selectedPlatform == platform,
+                onClick = { selectedPlatform = platform },
+                modifier = Modifier.padding(vertical = 4.dp)
             ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(platform.label, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        platform.subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Column {
+                    AppText(text = platform.label, size = 14.sp, weight = FontWeight.SemiBold)
+                    Spacer(modifier = Modifier.height(2.dp))
+                    AppText(text = platform.subtitle, size = 12.sp, secondary = true)
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        // Quick Paste button (explicit user tap only — never background)
-        OutlinedButton(
+        AppOutlineButton(
+            text = "Quick Paste Credentials from Clipboard",
             onClick = {
                 val clip = clipboard.getText()?.text.orEmpty()
                 if (clip.isBlank()) {
@@ -120,95 +96,64 @@ fun AccountLinkingScreen(
                 }
             },
             modifier = Modifier.fillMaxWidth()
-        ) {
-            Text("Quick Paste Credentials from Clipboard")
-        }
+        )
 
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // Broker quick chips
-        Text("Popular Brokers", style = MaterialTheme.typography.labelLarge)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Spacer(modifier = Modifier.height(14.dp))
+        AppText(text = "Popular Brokers", size = 12.sp, weight = FontWeight.SemiBold, secondary = true)
+        Spacer(modifier = Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BrokerRegistry.brokers.take(3).forEach { entry ->
-                FilterChip(
+                AppChip(
+                    text = entry.name,
                     selected = broker.equals(entry.name, ignoreCase = true),
                     onClick = {
                         broker = entry.name
                         if (server.isBlank() && entry.exampleServers.isNotEmpty()) {
                             server = entry.exampleServers.first()
                         }
-                    },
-                    label = { Text(entry.name) }
+                    }
                 )
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
-
-        OutlinedTextField(
-            value = broker,
-            onValueChange = { broker = it },
-            label = { Text("Broker") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
-            value = server,
-            onValueChange = { server = it },
-            label = { Text("Broker Server") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        Spacer(modifier = Modifier.height(12.dp))
+        AppTextField(label = "Broker", value = broker, onValueChange = { broker = it }, placeholder = "e.g. Exness")
+        Spacer(modifier = Modifier.height(10.dp))
+        AppTextField(label = "Broker Server", value = server, onValueChange = { server = it }, placeholder = "e.g. Exness-MT5Trial")
+        Spacer(modifier = Modifier.height(10.dp))
+        AppTextField(
+            label = "Account ID / Login",
             value = loginText,
             onValueChange = { loginText = it.filter { ch -> ch.isDigit() } },
-            label = { Text("Account ID / Login") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
+            placeholder = "Numeric login ID"
         )
-        Spacer(modifier = Modifier.height(8.dp))
-        OutlinedTextField(
+        Spacer(modifier = Modifier.height(10.dp))
+        AppTextField(
+            label = "Password",
             value = password,
             onValueChange = { password = it },
-            label = { Text("Password") },
-            singleLine = true,
+            placeholder = "Account password",
             visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = {
-                TextButton(onClick = { showPassword = !showPassword }) {
-                    Text(if (showPassword) "Hide" else "Show")
-                }
-            },
-            modifier = Modifier.fillMaxWidth()
+            trailingActionText = if (showPassword) "Hide" else "Show",
+            onTrailingAction = { showPassword = !showPassword }
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AccountType.entries.forEach { t ->
-                FilterChip(
-                    selected = accountType == t,
-                    onClick = { accountType = t },
-                    label = { Text(t.label) }
-                )
+                AppChip(text = t.label, selected = accountType == t, onClick = { accountType = t })
             }
         }
 
         if (feedback != null) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = feedback!!,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(10.dp))
+            AppText(text = feedback!!, size = 12.sp, secondary = true)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            OutlinedButton(
+            AppOutlineButton(
+                text = "Clear",
                 onClick = {
                     broker = ""
                     server = ""
@@ -217,10 +162,9 @@ fun AccountLinkingScreen(
                     feedback = null
                 },
                 modifier = Modifier.weight(1f)
-            ) {
-                Text("Clear")
-            }
-            Button(
+            )
+            AppPrimaryButton(
+                text = "Connect MT5",
                 onClick = {
                     val login = loginText.toLongOrNull()
                     if (broker.isBlank() || server.isBlank() || login == null || password.isBlank()) {
@@ -231,9 +175,7 @@ fun AccountLinkingScreen(
                     }
                 },
                 modifier = Modifier.weight(1f)
-            ) {
-                Text("Connect MT5")
-            }
+            )
         }
     }
 }
