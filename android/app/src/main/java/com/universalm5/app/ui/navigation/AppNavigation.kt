@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,8 +28,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.universalm5.app.data.remote.AgentApiClient
+import com.universalm5.app.data.remote.AgentWebSocketClient
+import com.universalm5.app.data.remote.WsStatus
 import com.universalm5.app.domain.model.AccountSummary
 import com.universalm5.app.domain.model.ConnectionState
+import com.universalm5.app.domain.model.SavedTerminal
 import com.universalm5.app.ui.screens.AccountLinkingScreen
 import com.universalm5.app.ui.screens.DashboardScreen
 import com.universalm5.app.ui.screens.PositionsScreen
@@ -59,7 +63,32 @@ fun UniversalMT5Root(
     var companionUrl by remember { mutableStateOf("http://192.168.1.50:8765") }
     var deviceToken by remember { mutableStateOf<String?>(null) }
     var connectionState by remember { mutableStateOf(ConnectionState()) }
-    val summary by remember { mutableStateOf(AccountSummary()) }
+    var summary by remember { mutableStateOf(AccountSummary()) }
+    var wsStatus by remember { mutableStateOf<WsStatus>(WsStatus.Disconnected) }
+    val savedTerminals = remember { mutableListOf<SavedTerminal>() }
+
+    val wsClient = remember {
+        AgentWebSocketClient(
+            onStatusChange = { status -> wsStatus = status },
+            onMessage = { type, payload ->
+                if (type == "account_summary") {
+                    val data = payload.optJSONObject("data") ?: return@AgentWebSocketClient
+                    summary = summary.copy(
+                        balance = data.optDouble("balance").takeIf { !it.isNaN() },
+                        equity = data.optDouble("equity").takeIf { !it.isNaN() },
+                        freeMargin = data.optDouble("free_margin").takeIf { !it.isNaN() },
+                        usedMargin = data.optDouble("used_margin").takeIf { !it.isNaN() },
+                        floatingPnl = data.optDouble("floating_pnl").takeIf { !it.isNaN() },
+                        openPositionsCount = data.optInt("open_positions_count", summary.openPositionsCount)
+                    )
+                }
+            }
+        )
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { wsClient.disconnect() }
+    }
 
     Column(
         modifier = Modifier
@@ -79,6 +108,9 @@ fun UniversalMT5Root(
                                 password = password,
                                 accountType = type.name.lowercase()
                             )
+                            if (connectionState.terminalToBroker) {
+                                wsClient.connect(companionUrl, deviceToken)
+                            }
                             showLinking = false
                             selectedTab = BottomTab.HOME
                         }
@@ -89,15 +121,22 @@ fun UniversalMT5Root(
                     BottomTab.HOME -> DashboardScreen(
                         connectionState = connectionState,
                         summary = summary,
+                        wsStatus = wsStatus,
                         onRefresh = {
                             scope.launch {
                                 connectionState = AgentApiClient(companionUrl, deviceToken).checkHealth()
+                                if (connectionState.androidToCompanion && deviceToken != null) {
+                                    wsClient.connect(companionUrl, deviceToken)
+                                }
                             }
                         },
-                        onLinkAccount = { showLinking = true }
+                        onLinkAccount = { showLinking = true },
+                        onOpenTrade = { selectedTab = BottomTab.TRADE },
+                        onOpenPositions = { selectedTab = BottomTab.POSITIONS },
+                        onOpenTerminals = { selectedTab = BottomTab.TERMINALS }
                     )
-                    BottomTab.TRADE -> TradeScreen(connectionState)
-                    BottomTab.POSITIONS -> PositionsScreen(connectionState)
+                    BottomTab.TRADE -> TradeScreen(connectionState = connectionState)
+                    BottomTab.POSITIONS -> PositionsScreen(connectionState = connectionState)
                     BottomTab.TERMINALS -> TerminalsScreen(
                         companionUrl = companionUrl,
                         onCompanionUrlChange = { companionUrl = it },
@@ -108,6 +147,7 @@ fun UniversalMT5Root(
                                 result.onSuccess { token ->
                                     deviceToken = token
                                     connectionState = client.checkHealth()
+                                    wsClient.connect(companionUrl, token)
                                 }.onFailure { err ->
                                     connectionState = ConnectionState(
                                         statusCode = "PAIRING_FAILED",
@@ -115,6 +155,15 @@ fun UniversalMT5Root(
                                     )
                                 }
                             }
+                        },
+                        savedTerminals = savedTerminals,
+                        onRevokeDevice = {
+                            wsClient.disconnect()
+                            deviceToken = null
+                            connectionState = ConnectionState(
+                                statusCode = "REVOKED",
+                                detail = "Device token cleared locally."
+                            )
                         }
                     )
                     BottomTab.SETTINGS -> SettingsScreen(

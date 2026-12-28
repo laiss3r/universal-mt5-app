@@ -1,5 +1,7 @@
 package com.universalm5.app.ui.screens
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,17 +29,24 @@ import com.universalm5.app.core.util.CredentialParser
 import com.universalm5.app.data.repository.BrokerRegistry
 import com.universalm5.app.domain.model.AccountType
 import com.universalm5.app.domain.model.TerminalPlatform
-import com.universalm5.app.ui.components.AppCard
 import com.universalm5.app.ui.components.AppChip
 import com.universalm5.app.ui.components.AppOutlineButton
 import com.universalm5.app.ui.components.AppPrimaryButton
-import com.universalm5.app.ui.components.AppText
 import com.universalm5.app.ui.components.AppTextField
+import com.universalm5.app.ui.components.IosGroupedSection
+import com.universalm5.app.ui.components.IosLargeHeader
+import com.universalm5.app.ui.components.IosPressCard
+import com.universalm5.app.ui.components.IosSegmentedControl
+import com.universalm5.app.ui.components.iosPressScale
+import com.universalm5.app.ui.components.liquidGlassSurface
+import com.universalm5.app.ui.theme.UniversalTheme
+import com.universalm5.app.ui.theme.UniversalTypography
 
 @Composable
 fun AccountLinkingScreen(
     onConnectClick: (broker: String, server: String, login: Long, password: String, type: AccountType) -> Unit
 ) {
+    val c = UniversalTheme.colors
     val clipboard = LocalClipboardManager.current
 
     var selectedPlatform by remember { mutableStateOf(TerminalPlatform.WINDOWS) }
@@ -52,35 +62,62 @@ fun AccountLinkingScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 18.dp)
     ) {
-        AppText(text = "Link MT5 Account", size = 22.sp, weight = FontWeight.Bold)
-        Spacer(modifier = Modifier.height(2.dp))
-        AppText(text = "Select your terminal environment and enter credentials", size = 12.sp, secondary = true)
-        Spacer(modifier = Modifier.height(14.dp))
+        IosLargeHeader(
+            eyebrow = "Terminal Setup",
+            title = "Link MT5 Account",
+            subtitle = "Select your terminal environment and paste or enter credentials."
+        )
 
+        BasicText(
+            text = "TERMINAL PLATFORM",
+            style = UniversalTypography.caption.copy(color = c.textTertiary),
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
         TerminalPlatform.entries.forEach { platform ->
-            AppCard(
+            IosPressCard(
                 selected = selectedPlatform == platform,
                 onClick = { selectedPlatform = platform },
                 modifier = Modifier.padding(vertical = 4.dp)
             ) {
-                Column {
-                    AppText(text = platform.label, size = 14.sp, weight = FontWeight.SemiBold)
-                    Spacer(modifier = Modifier.height(2.dp))
-                    AppText(text = platform.subtitle, size = 12.sp, secondary = true)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        BasicText(
+                            text = platform.label,
+                            style = UniversalTypography.headline.copy(color = c.textPrimary)
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        BasicText(
+                            text = platform.subtitle,
+                            style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                        )
+                    }
+                    if (selectedPlatform == platform) {
+                        BasicText(
+                            text = "Selected",
+                            style = UniversalTypography.caption.copy(
+                                color = c.textPrimary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        )
+                    }
                 }
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
+        val pasteInteraction = remember { MutableInteractionSource() }
         AppOutlineButton(
             text = "Quick Paste Credentials from Clipboard",
             onClick = {
                 val clip = clipboard.getText()?.text.orEmpty()
                 if (clip.isBlank()) {
-                    feedback = "Clipboard is empty."
+                    feedback = "Clipboard is empty. Copy your MT5 broker email or message first."
                 } else {
                     val parsed = CredentialParser.parse(clip)
                     if (parsed.broker.isNotBlank()) broker = parsed.broker
@@ -89,18 +126,23 @@ fun AccountLinkingScreen(
                     if (parsed.password.isNotBlank()) password = parsed.password
                     accountType = parsed.accountType
                     feedback = if (parsed.warnings.isEmpty()) {
-                        "Credentials parsed from clipboard. Please review before connecting."
+                        "Credentials parsed from clipboard. Review carefully before connecting."
                     } else {
                         parsed.warnings.joinToString(" ")
                     }
                 }
             },
-            modifier = Modifier.fillMaxWidth()
+            modifier = Modifier
+                .fillMaxWidth()
+                .iosPressScale(pasteInteraction)
         )
 
         Spacer(modifier = Modifier.height(14.dp))
-        AppText(text = "Popular Brokers", size = 12.sp, weight = FontWeight.SemiBold, secondary = true)
-        Spacer(modifier = Modifier.height(8.dp))
+        BasicText(
+            text = "POPULAR BROKERS",
+            style = UniversalTypography.caption.copy(color = c.textTertiary),
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BrokerRegistry.brokers.take(3).forEach { entry ->
                 AppChip(
@@ -116,42 +158,72 @@ fun AccountLinkingScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
-        AppTextField(label = "Broker", value = broker, onValueChange = { broker = it }, placeholder = "e.g. Exness")
-        Spacer(modifier = Modifier.height(10.dp))
-        AppTextField(label = "Broker Server", value = server, onValueChange = { server = it }, placeholder = "e.g. Exness-MT5Trial")
-        Spacer(modifier = Modifier.height(10.dp))
-        AppTextField(
-            label = "Account ID / Login",
-            value = loginText,
-            onValueChange = { loginText = it.filter { ch -> ch.isDigit() } },
-            placeholder = "Numeric login ID"
+        Spacer(modifier = Modifier.height(14.dp))
+        BasicText(
+            text = "ACCOUNT TYPE",
+            style = UniversalTypography.caption.copy(color = c.textTertiary),
+            modifier = Modifier.padding(start = 12.dp, bottom = 6.dp)
         )
-        Spacer(modifier = Modifier.height(10.dp))
-        AppTextField(
-            label = "Password",
-            value = password,
-            onValueChange = { password = it },
-            placeholder = "Account password",
-            visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingActionText = if (showPassword) "Hide" else "Show",
-            onTrailingAction = { showPassword = !showPassword }
+        val accountTypes = AccountType.entries
+        IosSegmentedControl(
+            options = accountTypes.map { it.label },
+            selectedIndex = accountTypes.indexOf(accountType),
+            onSelect = { idx -> accountType = accountTypes[idx] }
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AccountType.entries.forEach { t ->
-                AppChip(text = t.label, selected = accountType == t, onClick = { accountType = t })
+        Spacer(modifier = Modifier.height(14.dp))
+        IosGroupedSection(header = "Broker Credentials") {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                AppTextField(
+                    label = "Broker",
+                    value = broker,
+                    onValueChange = { broker = it },
+                    placeholder = "e.g. Exness"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                AppTextField(
+                    label = "Broker Server",
+                    value = server,
+                    onValueChange = { server = it },
+                    placeholder = "e.g. Exness-MT5Trial"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                AppTextField(
+                    label = "Account ID / Login",
+                    value = loginText,
+                    onValueChange = { loginText = it.filter { ch -> ch.isDigit() } },
+                    placeholder = "Numeric login ID"
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                AppTextField(
+                    label = "Password",
+                    value = password,
+                    onValueChange = { password = it },
+                    placeholder = "Account password",
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingActionText = if (showPassword) "Hide" else "Show",
+                    onTrailingAction = { showPassword = !showPassword }
+                )
             }
         }
 
         if (feedback != null) {
-            Spacer(modifier = Modifier.height(10.dp))
-            AppText(text = feedback!!, size = 12.sp, secondary = true)
+            Spacer(modifier = Modifier.height(12.dp))
+            BasicText(
+                text = feedback!!,
+                style = UniversalTypography.footnote.copy(color = c.textSecondary, lineHeight = 16.sp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(cornerRadius = 14.dp)
+                    .padding(12.dp)
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             AppOutlineButton(
                 text = "Clear",
                 onClick = {
@@ -168,7 +240,7 @@ fun AccountLinkingScreen(
                 onClick = {
                     val login = loginText.toLongOrNull()
                     if (broker.isBlank() || server.isBlank() || login == null || password.isBlank()) {
-                        feedback = "Please complete broker, server, numeric login ID, and password."
+                        feedback = "Complete broker, server, numeric login ID, and password before connecting."
                     } else {
                         feedback = null
                         onConnectClick(broker.trim(), server.trim(), login, password, accountType)
