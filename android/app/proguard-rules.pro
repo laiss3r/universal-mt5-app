@@ -1,0 +1,1 @@
+-keep class com.universalm5.app.domain.model.** { *; }
