@@ -64,6 +64,8 @@ Universal MT5 does **not** require a central cloud server or paid relay. Your An
   ```
 
 ### Device Pairing Flow
+![Universal MT5 Connection Flow](docs/screenshots/00-connection-flow.svg)
+
 1. On your Windows PC, generate a single-use, 5-minute pairing code (loopback-only):
    ```powershell
    Invoke-RestMethod -Method Post http://127.0.0.1:8765/api/v1/pairing/code
@@ -79,6 +81,18 @@ The **Home** dashboard reports three independent connection states:
 3. **MT5 Terminal → Broker** (active broker login & live server session)
 
 > **Note:** Your Windows computer must remain powered on and connected to the internet for its MT5 terminal to stay remotely accessible.
+
+---
+
+## App Screen Previews (Exact UI)
+
+| Home Dashboard | Terminals & Pairing | Account Linking & Quick Paste |
+| :---: | :---: | :---: |
+| ![Home Dashboard](docs/screenshots/01-home-dashboard.svg) | ![Terminals and Pairing](docs/screenshots/02-terminals-pairing.svg) | ![Account Linking](docs/screenshots/03-account-linking.svg) |
+
+| Market Watch & Trade | Positions & History | Settings |
+| :---: | :---: | :---: |
+| ![Market Watch and Trade](docs/screenshots/04-market-watch-trade.svg) | ![Positions and History](docs/screenshots/05-positions-history.svg) | ![Settings](docs/screenshots/06-settings.svg) |
 
 ---
 

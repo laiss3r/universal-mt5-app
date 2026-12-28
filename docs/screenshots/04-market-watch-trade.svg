@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 380 780" width="380" height="780" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <rect x="4" y="4" width="372" height="772" rx="40" fill="#0B1016" stroke="#253241" stroke-width="4"/>
+  <text x="34" y="34" fill="#9FB0C3" font-size="12" font-weight="600">09:41</text>
+  <rect x="145" y="16" width="90" height="18" rx="9" fill="#05080B"/>
+  <text x="330" y="34" text-anchor="end" fill="#9FB0C3" font-size="11">5G  100%</text>
+
+  <text x="24" y="76" fill="#F0F4F8" font-size="22" font-weight="700">Market Watch &amp; Trade</text>
+
+  <rect x="20" y="106" width="340" height="118" rx="16" fill="#131B24"/>
+  <text x="36" y="136" fill="#F0F4F8" font-size="15" font-weight="600">No MT5 Terminal Connected</text>
+  <text x="36" y="160" fill="#9FB0C3" font-size="12">Universal MT5 never shows invented prices or fake</text>
+  <text x="36" y="178" fill="#9FB0C3" font-size="12">execution confirmations. Pair with your Windows</text>
+  <text x="36" y="196" fill="#9FB0C3" font-size="12">MT5 companion to stream live Bid/Ask &amp; charts.</text>
+
+  <rect x="6" y="700" width="368" height="72" rx="0" fill="#131B24"/>
+  <rect x="93" y="712" width="52" height="26" rx="13" fill="#00C281" opacity="0.22"/>
+  <text x="48" y="754" text-anchor="middle" fill="#9FB0C3" font-size="11">Home</text>
+  <text x="119" y="754" text-anchor="middle" fill="#00C281" font-size="11" font-weight="700">Trade</text>
+  <text x="190" y="754" text-anchor="middle" fill="#9FB0C3" font-size="11">Positions</text>
+  <text x="261" y="754" text-anchor="middle" fill="#9FB0C3" font-size="11">Terminals</text>
+  <text x="332" y="754" text-anchor="middle" fill="#9FB0C3" font-size="11">Settings</text>
+  <circle cx="48" cy="725" r="5" fill="#9FB0C3"/>
+  <circle cx="119" cy="725" r="5" fill="#00C281"/>
+  <circle cx="190" cy="725" r="5" fill="#9FB0C3"/>
+  <circle cx="261" cy="725" r="5" fill="#9FB0C3"/>
+  <circle cx="332" cy="725" r="5" fill="#9FB0C3"/>
+</svg>
