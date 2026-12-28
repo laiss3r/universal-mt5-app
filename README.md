@@ -64,7 +64,7 @@ Universal MT5 does **not** require a central cloud server or paid relay. Your An
   ```
 
 ### Device Pairing Flow
-![Universal MT5 Connection Flow](docs/screenshots/00-connection-flow.svg)
+![Universal MT5 Connection Flow](docs/screenshots/00-connection-flow.png)
 
 1. On your Windows PC, generate a single-use, 5-minute pairing code (loopback-only):
    ```powershell
@@ -88,11 +88,11 @@ The **Home** dashboard reports three independent connection states:
 
 | Home Dashboard | Terminals & Pairing | Account Linking & Quick Paste |
 | :---: | :---: | :---: |
-| ![Home Dashboard](docs/screenshots/01-home-dashboard.svg) | ![Terminals and Pairing](docs/screenshots/02-terminals-pairing.svg) | ![Account Linking](docs/screenshots/03-account-linking.svg) |
+| ![Home Dashboard](docs/screenshots/01-home-dashboard.png) | ![Terminals and Pairing](docs/screenshots/02-terminals-pairing.png) | ![Account Linking](docs/screenshots/03-account-linking.png) |
 
 | Market Watch & Trade | Positions & History | Settings |
 | :---: | :---: | :---: |
-| ![Market Watch and Trade](docs/screenshots/04-market-watch-trade.svg) | ![Positions and History](docs/screenshots/05-positions-history.svg) | ![Settings](docs/screenshots/06-settings.svg) |
+| ![Market Watch and Trade](docs/screenshots/04-market-watch-trade.png) | ![Positions and History](docs/screenshots/05-positions-history.png) | ![Settings](docs/screenshots/06-settings.png) |
 
 ---
 
