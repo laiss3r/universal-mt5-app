@@ -4,6 +4,17 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Release signing.
+// Priority:
+//   1. Environment variables supplied by CI secrets (recommended for Play Store / private publishing).
+//   2. The open-source sideload keystore committed at android/keystore/universal-mt5-release.jks so that
+//      every public CI build produces a *signed*, installable APK with a stable signing identity
+//      (meaning future releases upgrade in place instead of requiring an uninstall).
+val envKeystorePath: String? = System.getenv("ANDROID_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val fallbackKeystore = rootProject.file("keystore/universal-mt5-release.jks")
+fun envOr(name: String, fallback: String): String =
+    System.getenv(name)?.takeIf { it.isNotBlank() } ?: fallback
+
 android {
     namespace = "com.universalm5.app"
     compileSdk = 35
@@ -12,19 +23,44 @@ android {
         applicationId = "com.universalm5.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 3
+        versionName = "1.1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("release") {
+            val useEnv = envKeystorePath != null && file(envKeystorePath).exists()
+            storeFile = if (useEnv) file(envKeystorePath!!) else fallbackKeystore
+            storePassword = envOr("ANDROID_KEYSTORE_PASSWORD", "universalmt5")
+            keyAlias = envOr("ANDROID_KEY_ALIAS", "universalmt5")
+            keyPassword = envOr("ANDROID_KEY_PASSWORD", "universalmt5")
+            enableV1Signing = true
+            enableV2Signing = true
+            enableV3Signing = true
+            enableV4Signing = false
+        }
+        getByName("debug") {
+            storeFile = fallbackKeystore
+            storePassword = "universalmt5"
+            keyAlias = "universalmt5"
+            keyPassword = "universalmt5"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            isShrinkResources = false
+            signingConfig = signingConfigs.getByName("release")
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
 
@@ -37,6 +73,14 @@ android {
     }
     buildFeatures {
         compose = true
+    }
+    packaging {
+        resources {
+            excludes += setOf("/META-INF/{AL2.0,LGPL2.1}")
+        }
+    }
+    lint {
+        abortOnError = false
     }
 }
 

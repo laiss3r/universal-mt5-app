@@ -23,6 +23,9 @@ android/local.properties
 *.aab
 *.keystore
 *.jks
+# Public open-source sideload signing keystore (intentionally committed so CI builds
+# produce signed, installable APKs with a stable signing identity)
+!android/keystore/universal-mt5-release.jks
 google-services.json
 
 # Secrets & Environment
