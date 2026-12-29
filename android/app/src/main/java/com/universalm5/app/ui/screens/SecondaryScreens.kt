@@ -504,7 +504,7 @@ fun SettingsScreen(
         IosGroupedSection(header = "About") {
             Column(modifier = Modifier.padding(vertical = 10.dp)) {
                 BasicText(
-                    text = "Universal MT5 v1.1.0",
+                    text = "Universal MT5 v1.1.2",
                     style = UniversalTypography.headline.copy(color = c.textPrimary)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
