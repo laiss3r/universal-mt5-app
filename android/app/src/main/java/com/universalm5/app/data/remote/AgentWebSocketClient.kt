@@ -16,6 +16,17 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
+/** Pure exponential backoff policy so it can be unit-tested without a socket. */
+object WsBackoff {
+    const val MAX_DELAY_SECONDS: Long = 30L
+
+    fun delaySecondsFor(attempt: Int): Long {
+        if (attempt <= 0) return 0L
+        val exponent = (attempt - 1).coerceAtMost(5)
+        return minOf(MAX_DELAY_SECONDS, 1L shl exponent)
+    }
+}
+
 sealed class WsStatus {
     data object Disconnected : WsStatus()
     data object Connecting : WsStatus()
@@ -131,7 +142,7 @@ class AgentWebSocketClient(
 
     private fun scheduleReconnect() {
         val currentAttempt = attempt.incrementAndGet()
-        val delaySec = minOf(30L, 1L shl minOf(currentAttempt - 1, 5))
+        val delaySec = WsBackoff.delaySecondsFor(currentAttempt)
         onStatusChange(WsStatus.Reconnecting(currentAttempt, delaySec))
         reconnectJob?.cancel()
         reconnectJob = scope.launch {

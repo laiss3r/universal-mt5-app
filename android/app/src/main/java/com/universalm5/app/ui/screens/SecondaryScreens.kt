@@ -1,10 +1,7 @@
 package com.universalm5.app.ui.screens
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
@@ -24,11 +20,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.universalm5.app.domain.model.ConnectionState
-import com.universalm5.app.domain.model.SavedTerminal
+import com.universalm5.app.domain.model.DealRow
+import com.universalm5.app.domain.model.MarketSymbol
+import com.universalm5.app.domain.model.PendingOrderRow
+import com.universalm5.app.domain.model.PositionRow
+import com.universalm5.app.domain.model.RiskSettings
+import com.universalm5.app.domain.model.TerminalRow
 import com.universalm5.app.ui.components.AppChip
 import com.universalm5.app.ui.components.AppOutlineButton
 import com.universalm5.app.ui.components.AppPrimaryButton
@@ -45,23 +45,36 @@ import com.universalm5.app.ui.components.liquidGlassSurface
 import com.universalm5.app.ui.theme.UniversalTheme
 import com.universalm5.app.ui.theme.UniversalTypography
 
-private val TIMEFRAMES = listOf("M1", "M5", "M15", "H1", "H4", "D1", "W1", "MN1")
+private val TIMEFRAMES = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1")
+
+private fun fmt(value: Double?, digits: Int = 2): String =
+    if (value == null) "—" else String.format("%.${digits}f", value)
 
 @Composable
 fun TradeScreen(
     connectionState: ConnectionState,
-    candles: List<OhlcCandle> = emptyList()
+    symbols: List<MarketSymbol>,
+    selectedSymbol: String,
+    timeframe: String,
+    candles: List<OhlcCandle>,
+    busy: Boolean,
+    onSearchSymbols: (String) -> Unit,
+    onSelectSymbol: (String) -> Unit,
+    onSelectTimeframe: (String) -> Unit,
+    onPlaceOrder: (side: String, volume: Double, stopLoss: Double?, takeProfit: Double?, confirmedLive: Boolean) -> Unit
 ) {
     val c = UniversalTheme.colors
     var searchQuery by remember { mutableStateOf("") }
-    var selectedSymbol by remember { mutableStateOf("EURUSD") }
-    var timeframeIndex by remember { mutableIntStateOf(3) } // H1
-    var orderSide by remember { mutableIntStateOf(0) } // 0 = BUY, 1 = SELL
+    var orderSide by remember { mutableIntStateOf(0) }
     var volume by remember { mutableStateOf("0.01") }
     var stopLoss by remember { mutableStateOf("") }
     var takeProfit by remember { mutableStateOf("") }
     var showConfirmSheet by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf<String?>(null) }
+    var feedback by remember { mutableStateOf<String?>(null) }
+
+    val timeframeIndex = TIMEFRAMES.indexOf(timeframe).coerceAtLeast(4)
+    var localTimeframeIndex by remember(timeframe) { mutableIntStateOf(timeframeIndex) }
+    val activeSymbol = symbols.firstOrNull { it.symbol == selectedSymbol }
 
     Column(
         modifier = Modifier
@@ -72,50 +85,69 @@ fun TradeScreen(
         IosLargeHeader(
             eyebrow = if (connectionState.terminalToBroker) "Live Market Watch" else "Awaiting Terminal",
             title = "Trade",
-            subtitle = if (connectionState.terminalToBroker) {
-                "Real MT5 quotes · $selectedSymbol · ${TIMEFRAMES[timeframeIndex]}"
-            } else {
-                "Connect an MT5 terminal to stream real quotes & OHLC candles."
+            subtitle = when {
+                !connectionState.terminalToBroker -> "Connect an MT5 terminal to stream real quotes and OHLC candles."
+                selectedSymbol.isBlank() -> "Loading symbols from your terminal…"
+                else -> "$selectedSymbol · $timeframe · bid ${fmt(activeSymbol?.bid, 5)} · ask ${fmt(activeSymbol?.ask, 5)}"
             }
         )
 
         AppTextField(
             label = "Market Watch Search",
             value = searchQuery,
-            onValueChange = { searchQuery = it.uppercase() },
+            onValueChange = {
+                searchQuery = it.uppercase()
+                onSearchSymbols(it)
+            },
             placeholder = "Filter symbol (e.g. EURUSD, XAUUSD)"
         )
 
         Spacer(modifier = Modifier.height(10.dp))
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            listOf("EURUSD", "GBPUSD", "USDJPY", "XAUUSD", "BTCUSD")
-                .filter { searchQuery.isBlank() || it.contains(searchQuery) }
-                .forEach { sym ->
+        if (symbols.isEmpty()) {
+            BasicText(
+                text = if (connectionState.terminalToBroker) {
+                    "No symbols returned by the terminal yet."
+                } else {
+                    "Symbols appear here once an MT5 terminal is connected."
+                },
+                style = UniversalTypography.footnote.copy(color = c.textSecondary),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(cornerRadius = 14.dp)
+                    .padding(12.dp)
+            )
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                symbols.take(24).forEach { entry ->
                     AppChip(
-                        text = sym,
-                        selected = selectedSymbol == sym,
-                        onClick = { selectedSymbol = sym }
+                        text = entry.symbol,
+                        selected = selectedSymbol == entry.symbol,
+                        onClick = { onSelectSymbol(entry.symbol) }
                     )
                 }
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
         IosSegmentedControl(
-            options = TIMEFRAMES,
-            selectedIndex = timeframeIndex,
-            onSelect = { timeframeIndex = it }
+            options = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1"),
+            selectedIndex = localTimeframeIndex,
+            onSelect = { idx ->
+                localTimeframeIndex = idx
+                onSelectTimeframe(TIMEFRAMES[idx])
+            }
         )
 
         Spacer(modifier = Modifier.height(12.dp))
         IosCandlestickChart(candles = candles)
 
         Spacer(modifier = Modifier.height(14.dp))
-        IosGroupedSection(header = "Order Ticket · $selectedSymbol") {
+        IosGroupedSection(header = "Order Ticket · ${selectedSymbol.ifBlank { "No Symbol" }}") {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
                 IosSegmentedControl(
                     options = listOf("BUY", "SELL"),
@@ -151,13 +183,19 @@ fun TradeScreen(
                 }
                 Spacer(modifier = Modifier.height(12.dp))
                 AppPrimaryButton(
-                    text = "Review ${if (orderSide == 0) "BUY" else "SELL"} Order",
+                    text = if (busy) "Sending…" else "Review ${if (orderSide == 0) "BUY" else "SELL"} Order",
                     onClick = {
-                        if (!connectionState.terminalToBroker) {
-                            statusMessage = "Order blocked: no live MT5 terminal connected. Universal MT5 never simulates executions."
-                        } else {
-                            showConfirmSheet = true
-                            statusMessage = null
+                        val parsedVolume = volume.toDoubleOrNull()
+                        when {
+                            !connectionState.terminalToBroker ->
+                                feedback = "Order blocked: no live MT5 terminal connected. Universal MT5 never simulates executions."
+                            selectedSymbol.isBlank() -> feedback = "Select a symbol from Market Watch first."
+                            parsedVolume == null || parsedVolume <= 0.0 ->
+                                feedback = "Enter a lot size greater than zero."
+                            else -> {
+                                feedback = null
+                                showConfirmSheet = true
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
@@ -184,6 +222,11 @@ fun TradeScreen(
                         (if (takeProfit.isNotBlank()) " · TP $takeProfit" else ""),
                     style = UniversalTypography.body.copy(color = c.textSecondary)
                 )
+                Spacer(modifier = Modifier.height(4.dp))
+                BasicText(
+                    text = "This sends a real order to your connected MT5 terminal.",
+                    style = UniversalTypography.footnote.copy(color = c.textTertiary)
+                )
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -198,7 +241,13 @@ fun TradeScreen(
                         text = "Send to MT5",
                         onClick = {
                             showConfirmSheet = false
-                            statusMessage = "Trade confirmation dispatched to connected Windows companion."
+                            onPlaceOrder(
+                                if (orderSide == 0) "BUY" else "SELL",
+                                volume.toDoubleOrNull() ?: 0.0,
+                                stopLoss.toDoubleOrNull(),
+                                takeProfit.toDoubleOrNull(),
+                                true
+                            )
                         },
                         modifier = Modifier.weight(1f)
                     )
@@ -206,10 +255,11 @@ fun TradeScreen(
             }
         }
 
-        if (statusMessage != null) {
+        val message = feedback
+        if (message != null) {
             Spacer(modifier = Modifier.height(10.dp))
             BasicText(
-                text = statusMessage!!,
+                text = message,
                 style = UniversalTypography.footnote.copy(color = c.textSecondary),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -221,9 +271,23 @@ fun TradeScreen(
 }
 
 @Composable
-fun PositionsScreen(connectionState: ConnectionState) {
+fun PositionsScreen(
+    connectionState: ConnectionState,
+    positions: List<PositionRow>,
+    pendingOrders: List<PendingOrderRow>,
+    history: List<DealRow>,
+    busy: Boolean,
+    onRefresh: () -> Unit,
+    onModifyPosition: (ticket: Long, stopLoss: Double?, takeProfit: Double?) -> Unit,
+    onClosePosition: (ticket: Long, volume: Double?) -> Unit
+) {
     val c = UniversalTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) }
+    var editingTicket by remember { mutableStateOf<Long?>(null) }
+    var editSl by remember { mutableStateOf("") }
+    var editTp by remember { mutableStateOf("") }
+    var closingTicket by remember { mutableStateOf<Long?>(null) }
+    var closeVolume by remember { mutableStateOf("") }
     val tabs = listOf("Open", "Pending", "History")
 
     Column(
@@ -235,7 +299,10 @@ fun PositionsScreen(connectionState: ConnectionState) {
         IosLargeHeader(
             eyebrow = "Portfolio",
             title = "Positions",
-            subtitle = "Real-time positions, pending orders, and deal history."
+            subtitle = when {
+                !connectionState.terminalToBroker -> "Awaiting MT5 terminal connection."
+                else -> "${positions.size} open · ${pendingOrders.size} pending · ${history.size} deals"
+            }
         )
 
         IosSegmentedControl(
@@ -244,25 +311,207 @@ fun PositionsScreen(connectionState: ConnectionState) {
             onSelect = { selectedTab = it }
         )
 
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppOutlineButton(
+                text = "Refresh",
+                onClick = onRefresh,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
-        IosGroupedSection(header = "${tabs[selectedTab]} Records") {
-            Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                BasicText(
-                    text = when {
-                        !connectionState.terminalToBroker -> "Awaiting MT5 Terminal Connection"
-                        selectedTab == 0 -> "No Open Positions"
-                        selectedTab == 1 -> "No Pending Orders"
-                        else -> "No Deal History Loaded"
-                    },
-                    style = UniversalTypography.headline.copy(color = c.textPrimary)
+
+        if (selectedTab == 0) {
+            if (positions.isEmpty()) {
+                EmptyState(
+                    title = if (connectionState.terminalToBroker) "No Open Positions" else "Awaiting MT5 Terminal Connection",
+                    body = "Open positions are loaded live from your connected MT5 terminal."
                 )
-                Spacer(modifier = Modifier.height(6.dp))
-                BasicText(
-                    text = "Open positions, SL/TP modifications, partial/full close actions, pending orders, " +
-                        "and closed deal history are loaded directly from your connected MT5 terminal.",
-                    style = UniversalTypography.footnote.copy(color = c.textSecondary)
-                )
+            } else {
+                positions.forEach { position ->
+                    IosPressCard(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    BasicText(
+                                        text = "${position.side} ${position.symbol}",
+                                        style = UniversalTypography.headline.copy(color = c.textPrimary)
+                                    )
+                                    BasicText(
+                                        text = "Ticket ${position.ticket} · ${position.volume} lots",
+                                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                                    )
+                                }
+                                BasicText(
+                                    text = fmt(position.profit),
+                                    style = UniversalTypography.headline.copy(
+                                        color = c.textPrimary,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            BasicText(
+                                text = "Open ${fmt(position.openPrice, 5)} · Now ${fmt(position.currentPrice, 5)} · " +
+                                    "SL ${fmt(position.stopLoss, 5)} · TP ${fmt(position.takeProfit, 5)}",
+                                style = UniversalTypography.caption.copy(color = c.textTertiary)
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppChip(
+                                    text = "Modify SL/TP",
+                                    selected = editingTicket == position.ticket,
+                                    onClick = {
+                                        editingTicket = if (editingTicket == position.ticket) null else position.ticket
+                                        editSl = position.stopLoss?.toString().orEmpty()
+                                        editTp = position.takeProfit?.toString().orEmpty()
+                                    }
+                                )
+                                AppChip(
+                                    text = "Close",
+                                    selected = closingTicket == position.ticket,
+                                    onClick = {
+                                        closingTicket = if (closingTicket == position.ticket) null else position.ticket
+                                        closeVolume = ""
+                                    }
+                                )
+                            }
+
+                            if (editingTicket == position.ticket) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AppTextField(
+                                        label = "New SL",
+                                        value = editSl,
+                                        onValueChange = { editSl = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                        placeholder = "0 = none",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AppTextField(
+                                        label = "New TP",
+                                        value = editTp,
+                                        onValueChange = { editTp = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                        placeholder = "0 = none",
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AppPrimaryButton(
+                                    text = if (busy) "Saving…" else "Save SL/TP",
+                                    onClick = {
+                                        editingTicket = null
+                                        onModifyPosition(
+                                            position.ticket,
+                                            editSl.toDoubleOrNull()?.takeIf { it > 0.0 },
+                                            editTp.toDoubleOrNull()?.takeIf { it > 0.0 }
+                                        )
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+
+                            if (closingTicket == position.ticket) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                AppTextField(
+                                    label = "Volume to close (blank = full position)",
+                                    value = closeVolume,
+                                    onValueChange = { closeVolume = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                                    placeholder = "Full close"
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    AppOutlineButton(
+                                        text = "Cancel",
+                                        onClick = { closingTicket = null },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    AppPrimaryButton(
+                                        text = if (busy) "Closing…" else "Confirm Close",
+                                        onClick = {
+                                            closingTicket = null
+                                            onClosePosition(position.ticket, closeVolume.toDoubleOrNull())
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
+        } else if (selectedTab == 1) {
+            if (pendingOrders.isEmpty()) {
+                EmptyState(
+                    title = if (connectionState.terminalToBroker) "No Pending Orders" else "Awaiting MT5 Terminal Connection",
+                    body = "Pending limit/stop orders appear here straight from the terminal."
+                )
+            } else {
+                pendingOrders.forEach { order ->
+                    IosPressCard(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Column {
+                            BasicText(
+                                text = "${order.type} ${order.symbol}",
+                                style = UniversalTypography.headline.copy(color = c.textPrimary)
+                            )
+                            BasicText(
+                                text = "Ticket ${order.ticket} · ${order.volume} lots @ ${fmt(order.price, 5)}",
+                                style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                            )
+                            BasicText(
+                                text = "SL ${fmt(order.stopLoss, 5)} · TP ${fmt(order.takeProfit, 5)}",
+                                style = UniversalTypography.caption.copy(color = c.textTertiary)
+                            )
+                        }
+                    }
+                }
+            }
+        } else {
+            if (history.isEmpty()) {
+                EmptyState(
+                    title = if (connectionState.terminalToBroker) "No Deal History" else "Awaiting MT5 Terminal Connection",
+                    body = "Closed deals from the last 30 days are loaded from the terminal."
+                )
+            } else {
+                history.take(100).forEach { deal ->
+                    IosPressCard(modifier = Modifier.padding(vertical = 4.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                BasicText(
+                                    text = "${deal.type} ${deal.symbol}",
+                                    style = UniversalTypography.body.copy(color = c.textPrimary)
+                                )
+                                BasicText(
+                                    text = "Deal ${deal.ticket} · ${deal.volume} lots @ ${fmt(deal.price, 5)}",
+                                    style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                                )
+                            }
+                            BasicText(
+                                text = fmt(deal.profit),
+                                style = UniversalTypography.body.copy(color = c.textPrimary)
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyState(title: String, body: String) {
+    val c = UniversalTheme.colors
+    IosGroupedSection(header = null) {
+        Column(modifier = Modifier.padding(vertical = 12.dp)) {
+            BasicText(text = title, style = UniversalTypography.headline.copy(color = c.textPrimary))
+            Spacer(modifier = Modifier.height(6.dp))
+            BasicText(text = body, style = UniversalTypography.footnote.copy(color = c.textSecondary))
         }
     }
 }
@@ -271,13 +520,25 @@ fun PositionsScreen(connectionState: ConnectionState) {
 fun TerminalsScreen(
     companionUrl: String,
     onCompanionUrlChange: (String) -> Unit,
+    deviceName: String,
+    onDeviceNameChange: (String) -> Unit,
+    paired: Boolean,
+    busy: Boolean,
+    terminals: List<TerminalRow>,
     onPair: (pairingCode: String, deviceName: String) -> Unit,
-    savedTerminals: List<SavedTerminal> = emptyList(),
-    onRevokeDevice: () -> Unit = {}
+    onDiscover: () -> Unit,
+    onRegister: (name: String, path: String, platform: String) -> Unit,
+    onActivate: (String) -> Unit,
+    onRename: (String, String) -> Unit,
+    onDelete: (String) -> Unit,
+    onRevokeDevice: () -> Unit
 ) {
     val c = UniversalTheme.colors
     var pairingCode by remember { mutableStateOf("") }
-    var deviceName by remember { mutableStateOf("Android Phone") }
+    var newName by remember { mutableStateOf("") }
+    var newPath by remember { mutableStateOf("") }
+    var renamingId by remember { mutableStateOf<String?>(null) }
+    var renameValue by remember { mutableStateOf("") }
 
     Column(
         modifier = Modifier
@@ -288,10 +549,10 @@ fun TerminalsScreen(
         IosLargeHeader(
             eyebrow = "Pairing & Network",
             title = "Terminals",
-            subtitle = "Connect over Local Wi-Fi, Tailscale Personal, or WireGuard."
+            subtitle = if (paired) "Paired · LAN, Tailscale or WireGuard." else "Not paired with a Windows companion yet."
         )
 
-        IosGroupedSection(header = "Pair Windows Companion") {
+        IosGroupedSection(header = "Windows Companion") {
             Column(modifier = Modifier.padding(vertical = 8.dp)) {
                 AppTextField(
                     label = "Companion URL (LAN / Tailscale / WireGuard)",
@@ -301,69 +562,120 @@ fun TerminalsScreen(
                 )
                 Spacer(modifier = Modifier.height(10.dp))
                 AppTextField(
-                    label = "One-Time Pairing Code (XXXX-XXXX)",
-                    value = pairingCode,
-                    onValueChange = { pairingCode = it.uppercase() },
-                    placeholder = "A7K9-P2M4"
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                AppTextField(
                     label = "This Device Name",
                     value = deviceName,
-                    onValueChange = { deviceName = it },
+                    onValueChange = onDeviceNameChange,
                     placeholder = "Android Phone"
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                AppPrimaryButton(
-                    text = "Pair with Windows Companion",
-                    onClick = { onPair(pairingCode, deviceName) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                if (!paired) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AppTextField(
+                        label = "One-Time Pairing Code (XXXX-XXXX)",
+                        value = pairingCode,
+                        onValueChange = { pairingCode = it.uppercase() },
+                        placeholder = "A7K9-P2M4"
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppPrimaryButton(
+                        text = if (busy) "Pairing…" else "Pair with Windows Companion",
+                        onClick = { onPair(pairingCode, deviceName) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppOutlineButton(
+                        text = "Unpair This Device",
+                        onClick = onRevokeDevice,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-        IosGroupedSection(header = "Saved Terminals") {
-            if (savedTerminals.isEmpty()) {
-                Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                    BasicText(
-                        text = "No Saved Terminals",
-                        style = UniversalTypography.headline.copy(color = c.textPrimary)
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    BasicText(
-                        text = "Paired Windows, MacBook (Experimental), and VPS terminals appear here for instant switching.",
-                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
-                    )
-                }
-            } else {
-                Column {
-                    savedTerminals.forEachIndexed { idx, terminal ->
-                        if (idx > 0) IosDivider()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column {
-                                BasicText(
-                                    text = terminal.name,
-                                    style = UniversalTypography.headline.copy(color = c.textPrimary)
-                                )
-                                BasicText(
-                                    text = "${terminal.broker} · ${terminal.server} · #${terminal.accountNumber}",
-                                    style = UniversalTypography.footnote.copy(color = c.textSecondary)
+        IosGroupedSection(header = "Registered Terminals") {
+            Column {
+                if (terminals.isEmpty()) {
+                    Column(modifier = Modifier.padding(vertical = 12.dp)) {
+                        BasicText(
+                            text = "No Terminals Registered",
+                            style = UniversalTypography.headline.copy(color = c.textPrimary)
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        BasicText(
+                            text = "Register the MT5 terminal executable on your Windows machine, or run discovery.",
+                            style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                        )
+                    }
+                } else {
+                    terminals.forEachIndexed { index, terminal ->
+                        if (index > 0) IosDivider()
+                        Column(modifier = Modifier.padding(vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    BasicText(
+                                        text = terminal.name,
+                                        style = UniversalTypography.headline.copy(color = c.textPrimary)
+                                    )
+                                    BasicText(
+                                        text = listOfNotNull(
+                                            terminal.broker,
+                                            terminal.server,
+                                            terminal.accountLogin?.toString()
+                                        ).joinToString(" · ").ifBlank { terminal.path.ifBlank { terminal.platform } },
+                                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                                    )
+                                    BasicText(
+                                        text = if (terminal.isActive) "Active terminal" else if (terminal.isRunning) "Running" else "Registered",
+                                        style = UniversalTypography.caption.copy(
+                                            color = if (terminal.isActive) c.textPrimary else c.textTertiary,
+                                            fontWeight = if (terminal.isActive) FontWeight.SemiBold else FontWeight.Normal
+                                        )
+                                    )
+                                }
+                                AppChip(
+                                    text = if (terminal.isActive) "Active" else "Activate",
+                                    selected = terminal.isActive,
+                                    onClick = { onActivate(terminal.id) }
                                 )
                             }
-                            BasicText(
-                                text = if (terminal.isConnected) "Active" else "Saved",
-                                style = UniversalTypography.caption.copy(
-                                    color = if (terminal.isConnected) c.textPrimary else c.textTertiary,
-                                    fontWeight = FontWeight.SemiBold
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                AppChip(
+                                    text = "Rename",
+                                    selected = renamingId == terminal.id,
+                                    onClick = {
+                                        renamingId = if (renamingId == terminal.id) null else terminal.id
+                                        renameValue = terminal.name
+                                    }
                                 )
-                            )
+                                AppChip(
+                                    text = "Remove",
+                                    selected = false,
+                                    onClick = { onDelete(terminal.id) }
+                                )
+                            }
+                            if (renamingId == terminal.id) {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AppTextField(
+                                    label = "New Terminal Name",
+                                    value = renameValue,
+                                    onValueChange = { renameValue = it }
+                                )
+                                Spacer(modifier = Modifier.height(8.dp))
+                                AppPrimaryButton(
+                                    text = "Save Name",
+                                    onClick = {
+                                        renamingId = null
+                                        onRename(terminal.id, renameValue)
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
                         }
                     }
                 }
@@ -371,11 +683,44 @@ fun TerminalsScreen(
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        AppOutlineButton(
-            text = "Revoke Active Device Token",
-            onClick = onRevokeDevice,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            AppOutlineButton(
+                text = "Discover Terminals",
+                onClick = onDiscover,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        if (paired) {
+            Spacer(modifier = Modifier.height(14.dp))
+            IosGroupedSection(header = "Register a Terminal Path") {
+                Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                    AppTextField(
+                        label = "Display Name",
+                        value = newName,
+                        onValueChange = { newName = it },
+                        placeholder = "MT5 Desktop"
+                    )
+                    Spacer(modifier = Modifier.height(10.dp))
+                    AppTextField(
+                        label = "Executable Path (on Windows)",
+                        value = newPath,
+                        onValueChange = { newPath = it },
+                        placeholder = "C:\\Program Files\\MetaTrader 5\\terminal64.exe"
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    AppPrimaryButton(
+                        text = "Register Terminal",
+                        onClick = {
+                            onRegister(newName, newPath, "windows")
+                            newName = ""
+                            newPath = ""
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -383,14 +728,20 @@ fun TerminalsScreen(
 fun SettingsScreen(
     darkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    paired: Boolean,
+    connection: ConnectionState,
+    risk: RiskSettings,
+    busy: Boolean,
+    onSaveRisk: (RiskSettings) -> Unit,
+    onEmergencyStop: () -> Unit,
+    onDisconnectAccount: () -> Unit,
     onOpenLinking: () -> Unit
 ) {
     val c = UniversalTheme.colors
-    var emergencyStop by remember { mutableStateOf(false) }
-    var maxLotSize by remember { mutableStateOf("1.00") }
-    var maxPositions by remember { mutableStateOf("5") }
-    var maxDailyLoss by remember { mutableStateOf("200") }
-    var maxDrawdownPct by remember { mutableStateOf("5") }
+    var maxLot by remember(risk.maxLotSize) { mutableStateOf(risk.maxLotSize.toString()) }
+    var maxPositions by remember(risk.maxOpenPositions) { mutableStateOf(risk.maxOpenPositions.toString()) }
+    var maxDailyLoss by remember(risk.maxDailyLoss) { mutableStateOf(risk.maxDailyLoss.toString()) }
+    var maxDrawdown by remember(risk.maxDrawdownPct) { mutableStateOf(risk.maxDrawdownPct.toString()) }
 
     Column(
         modifier = Modifier
@@ -401,7 +752,7 @@ fun SettingsScreen(
         IosLargeHeader(
             eyebrow = "Preferences",
             title = "Settings",
-            subtitle = "Appearance, Risk Management, and security controls."
+            subtitle = "Appearance, risk management, and security controls."
         )
 
         IosGroupedSection(header = "Appearance") {
@@ -442,19 +793,32 @@ fun SettingsScreen(
                             style = UniversalTypography.body.copy(color = c.textPrimary)
                         )
                         BasicText(
-                            text = "Block all new order execution immediately",
+                            text = if (risk.emergencyStopActive) {
+                                "ACTIVE — new orders are blocked on the companion"
+                            } else {
+                                "Halts all new order execution immediately"
+                            },
                             style = UniversalTypography.footnote.copy(color = c.textSecondary)
                         )
                     }
-                    IosAnimatedSwitch(checked = emergencyStop, onCheckedChange = { emergencyStop = it })
+                    IosAnimatedSwitch(
+                        checked = risk.emergencyStopActive,
+                        onCheckedChange = { enabled ->
+                            if (enabled) {
+                                onEmergencyStop()
+                            } else {
+                                onSaveRisk(risk.copy(emergencyStopActive = false, automatedTradingEnabled = true))
+                            }
+                        }
+                    )
                 }
                 IosDivider()
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     AppTextField(
                         label = "Max Lot Size",
-                        value = maxLotSize,
-                        onValueChange = { maxLotSize = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        value = maxLot,
+                        onValueChange = { maxLot = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         modifier = Modifier.weight(1f)
                     )
                     AppTextField(
@@ -474,29 +838,62 @@ fun SettingsScreen(
                     )
                     AppTextField(
                         label = "Drawdown %",
-                        value = maxDrawdownPct,
-                        onValueChange = { maxDrawdownPct = it.filter { ch -> ch.isDigit() || ch == '.' } },
+                        value = maxDrawdown,
+                        onValueChange = { maxDrawdown = it.filter { ch -> ch.isDigit() || ch == '.' } },
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Spacer(modifier = Modifier.height(12.dp))
+                AppPrimaryButton(
+                    text = if (busy) "Saving…" else "Save Risk Settings",
+                    onClick = {
+                        onSaveRisk(
+                            risk.copy(
+                                maxLotSize = maxLot.toDoubleOrNull() ?: risk.maxLotSize,
+                                maxOpenPositions = maxPositions.toIntOrNull() ?: risk.maxOpenPositions,
+                                maxDailyLoss = maxDailyLoss.toDoubleOrNull() ?: risk.maxDailyLoss,
+                                maxDrawdownPct = maxDrawdown.toDoubleOrNull() ?: risk.maxDrawdownPct
+                            )
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                BasicText(
+                    text = if (paired) {
+                        "Risk limits are enforced on your Windows companion for every order."
+                    } else {
+                        "Pair a companion to edit risk limits — changes are stored on the companion, not on this phone."
+                    },
+                    style = UniversalTypography.caption.copy(color = c.textTertiary)
+                )
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
-        IosPressCard(onClick = onOpenLinking) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        IosGroupedSection(header = "Connection") {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
                 BasicText(
-                    text = "Open Account Linking",
-                    style = UniversalTypography.headline.copy(color = c.textPrimary)
+                    text = if (connection.terminalToBroker) "MT5 terminal connected" else "No active MT5 terminal",
+                    style = UniversalTypography.body.copy(color = c.textPrimary)
                 )
                 BasicText(
-                    text = "→",
-                    style = UniversalTypography.headline.copy(color = c.textSecondary)
+                    text = connection.detail,
+                    style = UniversalTypography.footnote.copy(color = c.textSecondary)
                 )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    AppOutlineButton(
+                        text = "Link Account",
+                        onClick = onOpenLinking,
+                        modifier = Modifier.weight(1f)
+                    )
+                    AppOutlineButton(
+                        text = "Disconnect",
+                        onClick = onDisconnectAccount,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 
@@ -504,12 +901,13 @@ fun SettingsScreen(
         IosGroupedSection(header = "About") {
             Column(modifier = Modifier.padding(vertical = 10.dp)) {
                 BasicText(
-                    text = "Universal MT5 v1.1.2",
+                    text = "Universal MT5 v1.2.0",
                     style = UniversalTypography.headline.copy(color = c.textPrimary)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 BasicText(
-                    text = "100% Free & Open Source. Zero Google Material dependencies. Local-first architecture with no paid APIs or mandatory VPS.",
+                    text = "100% free and open source. Zero Google Material dependencies. Local-first: " +
+                        "no paid APIs, no relay servers, no mandatory VPS.",
                     style = UniversalTypography.footnote.copy(color = c.textSecondary)
                 )
             }

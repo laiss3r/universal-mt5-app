@@ -1,0 +1,593 @@
+package com.universalm5.app.ui.viewmodel
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.universalm5.app.data.local.AppPreferences
+import com.universalm5.app.data.parse.JsonMappers
+import com.universalm5.app.data.remote.AgentApiClient
+import com.universalm5.app.data.remote.AgentWebSocketClient
+import com.universalm5.app.data.remote.WsStatus
+import com.universalm5.app.domain.model.AccountSummary
+import com.universalm5.app.domain.model.AccountType
+import com.universalm5.app.domain.model.ConnectionState
+import com.universalm5.app.domain.model.DealRow
+import com.universalm5.app.domain.model.ExecutionOutcome
+import com.universalm5.app.domain.model.MarketSymbol
+import com.universalm5.app.domain.model.PendingOrderRow
+import com.universalm5.app.domain.model.PositionRow
+import com.universalm5.app.domain.model.RiskSettings
+import com.universalm5.app.domain.model.TerminalRow
+import com.universalm5.app.ui.components.OhlcCandle
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+/** Single immutable snapshot of everything the UI renders. */
+data class AppUiState(
+    val darkTheme: Boolean = true,
+    val companionUrl: String = "",
+    val deviceName: String = "Android Phone",
+    val paired: Boolean = false,
+    val connection: ConnectionState = ConnectionState(),
+    val summary: AccountSummary = AccountSummary(),
+    val wsStatus: WsStatus = WsStatus.Disconnected,
+    val symbols: List<MarketSymbol> = emptyList(),
+    val candles: List<OhlcCandle> = emptyList(),
+    val selectedSymbol: String = "",
+    val timeframe: String = "H1",
+    val positions: List<PositionRow> = emptyList(),
+    val pendingOrders: List<PendingOrderRow> = emptyList(),
+    val history: List<DealRow> = emptyList(),
+    val terminals: List<TerminalRow> = emptyList(),
+    val risk: RiskSettings = RiskSettings(),
+    val busy: Boolean = false,
+    val banner: String? = null,
+    val execution: ExecutionOutcome? = null,
+    val lastSyncMillis: Long? = null
+)
+
+/**
+ * Owns all app state, talks to the Windows companion over HTTP + WebSocket, and keeps
+ * the UI honest: no fabricated balances, prices, or execution confirmations.
+ */
+class AppViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val prefs = AppPreferences(application)
+
+    private val _state = MutableStateFlow(
+        AppUiState(
+            darkTheme = prefs.darkTheme,
+            companionUrl = prefs.companionUrl,
+            deviceName = prefs.deviceName,
+            paired = prefs.isPaired,
+            selectedSymbol = prefs.selectedSymbol,
+            timeframe = prefs.timeframe
+        )
+    )
+    val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    private var wsClient: AgentWebSocketClient? = null
+    private var pollJob: Job? = null
+
+    private var cachedApi: AgentApiClient? = null
+    private var cachedKey: Pair<String, String?>? = null
+
+    private fun api(): AgentApiClient {
+        val url = _state.value.companionUrl
+        val token = prefs.deviceToken
+        val key = url to token
+        val existing = cachedApi
+        if (existing != null && cachedKey == key) return existing
+        val created = AgentApiClient(url, token)
+        cachedApi = created
+        cachedKey = key
+        return created
+    }
+
+    private fun invalidateApi() {
+        cachedApi = null
+        cachedKey = null
+    }
+
+    init {
+        viewModelScope.launch {
+            val health = api().checkHealth()
+            _state.update { it.copy(connection = health) }
+            if (prefs.isPaired) {
+                refreshAll()
+                startLiveStream()
+            }
+        }
+    }
+
+    // --- Preferences / appearance ---
+
+    fun toggleTheme() {
+        val next = !_state.value.darkTheme
+        prefs.darkTheme = next
+        _state.update { it.copy(darkTheme = next) }
+    }
+
+    fun setCompanionUrl(url: String) {
+        prefs.companionUrl = url
+        invalidateApi()
+        _state.update { it.copy(companionUrl = url) }
+    }
+
+    fun setDeviceName(name: String) {
+        prefs.deviceName = name
+        _state.update { it.copy(deviceName = name) }
+    }
+
+    fun clearBanner() = _state.update { it.copy(banner = null) }
+
+    fun clearExecution() = _state.update { it.copy(execution = null) }
+
+    // --- Pairing ---
+
+    fun pair(pairingCode: String, deviceName: String) {
+        if (pairingCode.isBlank()) {
+            _state.update { it.copy(banner = "Enter the one-time pairing code shown on your Windows companion.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, banner = null) }
+            api().pairDevice(pairingCode, deviceName).fold(
+                onSuccess = { token ->
+                    prefs.deviceToken = token
+                    prefs.deviceName = deviceName
+                    invalidateApi()
+                    _state.update {
+                        it.copy(paired = true, deviceName = deviceName, busy = false, banner = "Paired with Windows companion.")
+                    }
+                    refreshAll()
+                    startLiveStream()
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Pairing failed.") }
+                }
+            )
+        }
+    }
+
+    fun revokePairing() {
+        stopLiveStream()
+        prefs.clearPairing()
+        invalidateApi()
+        _state.update {
+            it.copy(
+                paired = false,
+                wsStatus = WsStatus.Disconnected,
+                connection = ConnectionState(statusCode = "REVOKED", detail = "Device token removed from this phone."),
+                banner = "Device unpaired locally. Re-pair on the Windows companion to reconnect."
+            )
+        }
+    }
+
+    // --- Account connection ---
+
+    fun connectAccount(
+        broker: String,
+        server: String,
+        login: Long,
+        password: String,
+        accountType: AccountType,
+        terminalPath: String? = null
+    ) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, banner = null) }
+            val result = api().connectAccount(
+                broker = broker,
+                server = server,
+                login = login,
+                password = password,
+                accountType = accountType,
+                terminalPath = terminalPath
+            )
+            prefs.lastBroker = broker
+            _state.update {
+                it.copy(
+                    busy = false,
+                    connection = result,
+                    banner = if (result.terminalToBroker) "Connected to $server as $login." else result.detail
+                )
+            }
+            if (result.terminalToBroker) {
+                startLiveStream()
+                refreshAll()
+            }
+        }
+    }
+
+    fun disconnectAccount() {
+        viewModelScope.launch {
+            api().disconnectAccount().onFailure { err ->
+                _state.update { it.copy(banner = err.message ?: "Disconnect failed.") }
+            }
+            val health = api().checkHealth()
+            _state.update {
+                it.copy(connection = health, banner = "Disconnected from broker session.")
+            }
+        }
+    }
+
+    // --- Live stream + polling ---
+
+    private fun startLiveStream() {
+        stopLiveStream()
+        val url = _state.value.companionUrl
+        val token = prefs.deviceToken ?: return
+        val client = AgentWebSocketClient(
+            onStatusChange = { status -> _state.update { it.copy(wsStatus = status) } },
+            onMessage = { type, payload -> handleWsMessage(type, payload) }
+        )
+        wsClient = client
+        client.connect(url, token)
+
+        pollJob = viewModelScope.launch {
+            while (isActive) {
+                delay(POLL_INTERVAL_MS)
+                if (prefs.isPaired) refreshSnapshotQuietly()
+            }
+        }
+    }
+
+    private fun stopLiveStream() {
+        wsClient?.disconnect()
+        wsClient = null
+        pollJob?.cancel()
+        pollJob = null
+    }
+
+    private fun handleWsMessage(type: String, payload: JSONObject) {
+        when (type) {
+            "snapshot" -> {
+                val data = payload.optJSONObject("data") ?: return
+                applySnapshot(data)
+            }
+            "connection" -> {
+                val data = payload.optJSONObject("data") ?: return
+                _state.update { it.copy(connection = JsonMappers.connection(data)) }
+            }
+            "pong" -> {
+                payload.optJSONObject("connection")?.let { conn ->
+                    _state.update { it.copy(connection = JsonMappers.connection(conn)) }
+                }
+            }
+        }
+    }
+
+    /** Applies a `/api/v1/snapshot` or WebSocket snapshot payload. */
+    private fun applySnapshot(data: JSONObject) {
+        val connection = JsonMappers.connection(data.optJSONObject("connection"))
+        val summary = JsonMappers.accountSummary(data)
+        val positions = JsonMappers.positions(data.optJSONArray("positions"))
+        val risk = data.optJSONObject("risk")?.let { JsonMappers.risk(it) }
+        _state.update { current ->
+            current.copy(
+                connection = connection,
+                summary = summary,
+                positions = positions,
+                risk = risk ?: current.risk,
+                lastSyncMillis = System.currentTimeMillis()
+            )
+        }
+    }
+
+    private suspend fun refreshSnapshotQuietly() {
+        api().fetchSnapshot().onSuccess { snap ->
+            snap.optJSONObject("data")?.let { applySnapshot(it) }
+        }
+    }
+
+    fun refreshAll() {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true) }
+            val health = api().checkHealth()
+            _state.update { it.copy(connection = health, busy = false, lastSyncMillis = System.currentTimeMillis()) }
+            if (!prefs.isPaired) return@launch
+
+            refreshSnapshotQuietly()
+            loadRisk()
+            loadTerminals()
+            loadSymbols(_state.value.symbols.isEmpty())
+            loadPositionsBundle()
+            if (_state.value.selectedSymbol.isNotBlank()) loadCandles(_state.value.selectedSymbol, _state.value.timeframe)
+        }
+    }
+
+    fun refreshConnection() {
+        viewModelScope.launch {
+            val health = api().checkHealth()
+            _state.update { it.copy(connection = health) }
+        }
+    }
+
+    // --- Market data ---
+
+    fun loadSymbols(force: Boolean = false) {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchSymbols().onSuccess { arr ->
+                val symbols = JsonMappers.symbols(arr)
+                val current = _state.value.selectedSymbol
+                val chosen = when {
+                    current.isNotBlank() && symbols.any { it.symbol == current } -> current
+                    else -> symbols.firstOrNull()?.symbol ?: current
+                }
+                _state.update { it.copy(symbols = symbols, selectedSymbol = chosen) }
+                if (force && chosen.isNotBlank()) loadCandles(chosen, _state.value.timeframe)
+            }.onFailure { err ->
+                _state.update { it.copy(banner = err.message ?: "Could not load Market Watch symbols.") }
+            }
+        }
+    }
+
+    fun searchSymbols(query: String) {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchSymbols(query.takeIf { it.isNotBlank() }).onSuccess { arr ->
+                _state.update { it.copy(symbols = JsonMappers.symbols(arr)) }
+            }
+        }
+    }
+
+    fun selectSymbol(symbol: String) {
+        prefs.selectedSymbol = symbol
+        _state.update { it.copy(selectedSymbol = symbol) }
+        loadCandles(symbol, _state.value.timeframe)
+    }
+
+    fun setTimeframe(timeframe: String) {
+        prefs.timeframe = timeframe
+        _state.update { it.copy(timeframe = timeframe) }
+        val symbol = _state.value.selectedSymbol
+        if (symbol.isNotBlank()) loadCandles(symbol, timeframe)
+    }
+
+    fun loadCandles(symbol: String, timeframe: String) {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchRates(symbol, timeframe).onSuccess { arr ->
+                _state.update { it.copy(candles = JsonMappers.candles(arr)) }
+            }.onFailure { err ->
+                _state.update { it.copy(candles = emptyList(), banner = err.message ?: "Could not load chart data.") }
+            }
+        }
+    }
+
+    // --- Trading ---
+
+    fun placeOrder(
+        side: String,
+        volume: Double,
+        stopLoss: Double?,
+        takeProfit: Double?,
+        confirmedLive: Boolean
+    ) {
+        val current = _state.value
+        if (!current.connection.terminalToBroker) {
+            _state.update {
+                it.copy(banner = "Order blocked: no live MT5 terminal connected. Universal MT5 never simulates executions.")
+            }
+            return
+        }
+        if (current.selectedSymbol.isBlank()) {
+            _state.update { it.copy(banner = "Select a symbol from Market Watch first.") }
+            return
+        }
+        if (volume <= 0.0) {
+            _state.update { it.copy(banner = "Enter a valid lot size greater than zero.") }
+            return
+        }
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, banner = null) }
+            api().placeMarketOrder(
+                symbol = current.selectedSymbol,
+                side = side,
+                volume = volume,
+                stopLoss = stopLoss,
+                takeProfit = takeProfit,
+                confirmLiveTrade = confirmedLive
+            ).fold(
+                onSuccess = { obj ->
+                    val outcome = JsonMappers.execution(obj)
+                    _state.update {
+                        it.copy(busy = false, execution = outcome, banner = outcome.message)
+                    }
+                    refreshSnapshotQuietly()
+                    loadPositionsBundle()
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Order failed.") }
+                }
+            )
+        }
+    }
+
+    fun modifyPosition(ticket: Long, stopLoss: Double?, takeProfit: Double?, confirmedLive: Boolean) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, banner = null) }
+            api().modifyPosition(ticket, stopLoss, takeProfit, confirmedLive).fold(
+                onSuccess = { obj ->
+                    val outcome = JsonMappers.execution(obj)
+                    _state.update { it.copy(busy = false, execution = outcome, banner = outcome.message) }
+                    loadPositionsBundle()
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Modify failed.") }
+                }
+            )
+        }
+    }
+
+    fun closePosition(ticket: Long, volume: Double?, confirmedLive: Boolean) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true, banner = null) }
+            api().closePosition(ticket, volume, confirmedLive).fold(
+                onSuccess = { obj ->
+                    val outcome = JsonMappers.execution(obj)
+                    _state.update { it.copy(busy = false, execution = outcome, banner = outcome.message) }
+                    refreshSnapshotQuietly()
+                    loadPositionsBundle()
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Close failed.") }
+                }
+            )
+        }
+    }
+
+    fun loadPositionsBundle() {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchPositions().onSuccess { arr ->
+                _state.update { it.copy(positions = JsonMappers.positions(arr)) }
+            }
+            api().fetchOrders().onSuccess { arr ->
+                _state.update { it.copy(pendingOrders = JsonMappers.pendingOrders(arr)) }
+            }
+            api().fetchHistory().onSuccess { arr ->
+                _state.update { it.copy(history = JsonMappers.deals(arr)) }
+            }
+        }
+    }
+
+    // --- Terminals ---
+
+    fun loadTerminals() {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchTerminals().onSuccess { arr ->
+                _state.update { it.copy(terminals = JsonMappers.terminals(arr)) }
+            }
+        }
+    }
+
+    fun discoverTerminals() {
+        viewModelScope.launch {
+            api().discoverTerminals().onSuccess { arr ->
+                val discovered = JsonMappers.terminals(arr)
+                _state.update { current ->
+                    val known = current.terminals.map { it.id }.toSet()
+                    current.copy(terminals = current.terminals + discovered.filter { it.id !in known })
+                }
+                if (discovered.isEmpty()) {
+                    _state.update { it.copy(banner = "No local MT5 installations discovered on the companion machine.") }
+                }
+            }.onFailure { err ->
+                _state.update { it.copy(banner = err.message ?: "Discovery failed.") }
+            }
+        }
+    }
+
+    fun registerTerminal(name: String, path: String, platform: String) {
+        if (name.isBlank() || path.isBlank()) {
+            _state.update { it.copy(banner = "Terminal name and executable path are both required.") }
+            return
+        }
+        viewModelScope.launch {
+            api().registerTerminal(name, path, platform).fold(
+                onSuccess = { loadTerminals() },
+                onFailure = { err -> _state.update { it.copy(banner = err.message ?: "Register terminal failed.") } }
+            )
+        }
+    }
+
+    fun activateTerminal(terminalId: String) {
+        viewModelScope.launch {
+            api().activateTerminal(terminalId).fold(
+                onSuccess = {
+                    loadTerminals()
+                    _state.update { it.copy(banner = "Active terminal switched.") }
+                },
+                onFailure = { err -> _state.update { it.copy(banner = err.message ?: "Activate failed.") } }
+            )
+        }
+    }
+
+    fun renameTerminal(terminalId: String, name: String) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            api().renameTerminal(terminalId, name).fold(
+                onSuccess = { loadTerminals() },
+                onFailure = { err -> _state.update { it.copy(banner = err.message ?: "Rename failed.") } }
+            )
+        }
+    }
+
+    fun deleteTerminal(terminalId: String) {
+        viewModelScope.launch {
+            api().deleteTerminal(terminalId).fold(
+                onSuccess = {
+                    loadTerminals()
+                    _state.update { it.copy(banner = "Terminal removed.") }
+                },
+                onFailure = { err -> _state.update { it.copy(banner = err.message ?: "Remove failed.") } }
+            )
+        }
+    }
+
+    // --- Risk ---
+
+    fun loadRisk() {
+        if (!prefs.isPaired) return
+        viewModelScope.launch {
+            api().fetchRisk().onSuccess { obj ->
+                _state.update { it.copy(risk = JsonMappers.risk(obj)) }
+            }
+        }
+    }
+
+    fun saveRisk(updated: RiskSettings) {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true) }
+            api().saveRisk(JsonMappers.riskToJson(updated)).fold(
+                onSuccess = { obj ->
+                    _state.update {
+                        it.copy(busy = false, risk = JsonMappers.risk(obj), banner = "Risk settings saved on the companion.")
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Could not save risk settings.") }
+                }
+            )
+        }
+    }
+
+    fun emergencyStop() {
+        viewModelScope.launch {
+            _state.update { it.copy(busy = true) }
+            api().triggerEmergencyStop().fold(
+                onSuccess = { obj ->
+                    _state.update {
+                        it.copy(
+                            busy = false,
+                            risk = JsonMappers.risk(obj),
+                            banner = "Emergency stop ACTIVE — all new orders are blocked."
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _state.update { it.copy(busy = false, banner = err.message ?: "Emergency stop failed.") }
+                }
+            )
+        }
+    }
+
+    override fun onCleared() {
+        stopLiveStream()
+        super.onCleared()
+    }
+
+    companion object {
+        private const val POLL_INTERVAL_MS = 4_000L
+    }
+}

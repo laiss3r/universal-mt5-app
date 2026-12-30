@@ -5,23 +5,21 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.collectAsState
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.universalm5.app.ui.navigation.UniversalMT5Root
 import com.universalm5.app.ui.theme.UniversalMT5Theme
+import com.universalm5.app.ui.viewmodel.AppViewModel
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            var darkTheme by remember { mutableStateOf(true) }
-            UniversalMT5Theme(darkTheme = darkTheme) {
-                UniversalMT5Root(
-                    darkTheme = darkTheme,
-                    onToggleTheme = { darkTheme = !darkTheme }
-                )
+            val appViewModel: AppViewModel = viewModel()
+            val state by appViewModel.state.collectAsState()
+            UniversalMT5Theme(darkTheme = state.darkTheme) {
+                UniversalMT5Root(viewModel = appViewModel)
             }
         }
     }

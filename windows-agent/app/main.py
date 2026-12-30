@@ -2,13 +2,24 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import json
 import time
+from contextlib import asynccontextmanager
 from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.config import ALLOWED_ORIGINS, APP_NAME, APP_VERSION, DB_PATH, PAIRING_CODE_TTL_SECONDS
+from app.config import (
+    ALLOWED_ORIGINS,
+    APP_NAME,
+    APP_VERSION,
+    DB_PATH,
+    PAIRING_CODE_TTL_SECONDS,
+    WS_BROADCAST_INTERVAL_SECONDS,
+)
 from app.models import (
     ClosePositionRequest,
     ConnectAccountRequest,
@@ -30,6 +41,7 @@ from app.models import (
 )
 from app.parser import parse_credentials
 from app.risk import RiskViolation, validate_order_against_risk
+from app.snapshot import account_is_live, build_snapshot, normalise_account
 from mt5.client import MT5Client
 from mt5.discovery import discover_mt5_terminals
 from networking.ws_manager import ConnectionManager
@@ -39,7 +51,59 @@ from storage.database import AgentDatabase
 
 
 def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastAPI:
-    app = FastAPI(title=APP_NAME, version=APP_VERSION)
+    db = AgentDatabase(db_path)
+    mt5 = mt5_client or MT5Client()
+    ws_manager = ConnectionManager()
+    rate_limiter = RateLimiter()
+
+    def _snapshot() -> dict[str, Any]:
+        return build_snapshot(
+            connection=mt5.get_connection_state().model_dump(),
+            account=mt5.get_account_info(),
+            positions=mt5.get_positions(),
+            orders=mt5.get_orders(),
+            risk=db.get_risk_config().model_dump(),
+        )
+
+    loop_holder: dict[str, Any] = {}
+
+    def schedule_broadcast() -> None:
+        """Fire-and-forget snapshot push from sync (threadpool) endpoints."""
+        loop = loop_holder.get("loop")
+        if loop is None or ws_manager.connected_count == 0:
+            return
+
+        async def _push() -> None:
+            with contextlib.suppress(Exception):
+                await ws_manager.broadcast(_snapshot())
+
+        with contextlib.suppress(RuntimeError):
+            asyncio.run_coroutine_threadsafe(_push(), loop)
+
+    async def _broadcast_loop() -> None:
+        """Push live state to every paired device while at least one is listening."""
+        while True:
+            await asyncio.sleep(WS_BROADCAST_INTERVAL_SECONDS)
+            if ws_manager.connected_count == 0:
+                continue
+            try:
+                await ws_manager.broadcast(_snapshot())
+            except Exception:  # pragma: no cover - defensive: never kill the loop
+                continue
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        loop_holder["loop"] = asyncio.get_running_loop()
+        task = asyncio.create_task(_broadcast_loop())
+        try:
+            yield
+        finally:
+            loop_holder.pop("loop", None)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+
+    app = FastAPI(title=APP_NAME, version=APP_VERSION, lifespan=lifespan)
 
     if ALLOWED_ORIGINS:
         app.add_middleware(
@@ -50,14 +114,10 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
             allow_headers=["Authorization", "Content-Type"],
         )
 
-    db = AgentDatabase(db_path)
-    mt5 = mt5_client or MT5Client()
-    ws_manager = ConnectionManager()
-    rate_limiter = RateLimiter()
-
     app.state.db = db
     app.state.mt5 = mt5
     app.state.ws_manager = ws_manager
+    app.state.snapshot = _snapshot
 
     @app.middleware("http")
     async def rate_limit_middleware(request: Request, call_next):
@@ -74,6 +134,15 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         if not device:
             raise HTTPException(status_code=401, detail="Invalid or revoked device token.")
         return device
+
+    def require_live_confirmation(confirm_live_trade: bool) -> None:
+        """Refuse unconfirmed real-money orders; demo/unknown-disconnected orders pass through."""
+        account = mt5.get_account_info()
+        if account_is_live(account) and not confirm_live_trade:
+            raise HTTPException(
+                status_code=400,
+                detail="Live trade confirmation required: resend with confirm_live_trade=true.",
+            )
 
     # --- Public Health & Pairing ---
     @app.get("/api/v1/health")
@@ -231,10 +300,15 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         info = mt5.get_account_info()
         return {
             "connection": state.model_dump(),
-            "account": info,
+            "account": normalise_account(info),
             "open_positions_count": len(mt5.get_positions()) if info else 0,
             "pending_orders_count": len(mt5.get_orders()) if info else 0,
         }
+
+    @app.get("/api/v1/snapshot")
+    def snapshot(_: dict = Depends(require_device)) -> dict[str, Any]:
+        """Same payload the WebSocket pushes, for cold starts and pull-to-refresh."""
+        return _snapshot()
 
     # --- Market Data & Charts ---
     @app.get("/api/v1/market/symbols")
@@ -273,12 +347,14 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         now = time.time()
         return mt5.get_history_deals(now - days * 86400, now)
 
-    # --- Trading Execution (with idempotency & risk checks) ---
+    # --- Trading Execution (with idempotency, live confirmation & risk checks) ---
     @app.post("/api/v1/trade/market", response_model=ExecutionResult)
     def place_market_order(req: MarketOrderRequest, device: dict = Depends(require_device)) -> ExecutionResult:
         cached = db.get_idempotent_result(req.idempotency_key)
         if cached:
             return ExecutionResult(**cached)
+
+        require_live_confirmation(req.confirm_live_trade)
 
         acct = mt5.get_account_info()
         risk_cfg = db.get_risk_config()
@@ -301,6 +377,7 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
             actor=device["device_id"],
             detail=f"{req.side.value} {req.volume} {req.symbol} status={result.status.value}",
         )
+        schedule_broadcast()
         return result
 
     @app.post("/api/v1/trade/pending", response_model=ExecutionResult)
@@ -308,6 +385,8 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         cached = db.get_idempotent_result(req.idempotency_key)
         if cached:
             return ExecutionResult(**cached)
+
+        require_live_confirmation(req.confirm_live_trade)
 
         risk_cfg = db.get_risk_config()
         try:
@@ -334,6 +413,7 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         cached = db.get_idempotent_result(req.idempotency_key)
         if cached:
             return ExecutionResult(**cached)
+        require_live_confirmation(req.confirm_live_trade)
         result = mt5.modify_position(req)
         db.save_idempotent_result(req.idempotency_key, "modify_position", result.model_dump())
         db.log_event("MODIFY_POSITION", actor=device["device_id"], detail=f"ticket={req.ticket} status={result.status.value}")
@@ -344,9 +424,11 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
         cached = db.get_idempotent_result(req.idempotency_key)
         if cached:
             return ExecutionResult(**cached)
+        require_live_confirmation(req.confirm_live_trade)
         result = mt5.close_position(req)
         db.save_idempotent_result(req.idempotency_key, "close_position", result.model_dump())
         db.log_event("CLOSE_POSITION", actor=device["device_id"], detail=f"ticket={req.ticket} status={result.status.value}")
+        schedule_broadcast()
         return result
 
     # --- Risk Management ---
@@ -384,13 +466,22 @@ def create_app(db_path=DB_PATH, mt5_client: Optional[MT5Client] = None) -> FastA
             return
         await ws_manager.connect(device["device_id"], websocket)
         try:
-            await websocket.send_json({"type": "connection", "data": mt5.get_connection_state().model_dump()})
+            await websocket.send_json(_snapshot())
             while True:
-                msg = await websocket.receive_text()
-                if msg == "ping":
+                raw = await websocket.receive_text()
+                if raw == "ping":
                     await websocket.send_json(
-                        {"type": "pong", "ts": time.time(), "connection": mt5.get_connection_state().model_dump()}
+                        {
+                            "type": "pong",
+                            "ts": time.time(),
+                            "connection": mt5.get_connection_state().model_dump(),
+                        }
                     )
+                    continue
+                with contextlib.suppress(Exception):
+                    message = json.loads(raw)
+                    if isinstance(message, dict) and message.get("type") in ("refresh", "snapshot"):
+                        await websocket.send_json(_snapshot())
         except WebSocketDisconnect:
             ws_manager.disconnect(device["device_id"])
 

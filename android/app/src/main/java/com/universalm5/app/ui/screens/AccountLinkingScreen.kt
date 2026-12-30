@@ -1,6 +1,5 @@
 package com.universalm5.app.ui.screens
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -29,10 +28,12 @@ import com.universalm5.app.core.util.CredentialParser
 import com.universalm5.app.data.repository.BrokerRegistry
 import com.universalm5.app.domain.model.AccountType
 import com.universalm5.app.domain.model.TerminalPlatform
+import com.universalm5.app.domain.model.TerminalRow
 import com.universalm5.app.ui.components.AppChip
 import com.universalm5.app.ui.components.AppOutlineButton
 import com.universalm5.app.ui.components.AppPrimaryButton
 import com.universalm5.app.ui.components.AppTextField
+import com.universalm5.app.ui.components.IosDivider
 import com.universalm5.app.ui.components.IosGroupedSection
 import com.universalm5.app.ui.components.IosLargeHeader
 import com.universalm5.app.ui.components.IosPressCard
@@ -44,19 +45,34 @@ import com.universalm5.app.ui.theme.UniversalTypography
 
 @Composable
 fun AccountLinkingScreen(
-    onConnectClick: (broker: String, server: String, login: Long, password: String, type: AccountType) -> Unit
+    terminals: List<TerminalRow> = emptyList(),
+    initialBroker: String = "",
+    busy: Boolean = false,
+    onConnectClick: (broker: String, server: String, login: Long, password: String, type: AccountType, terminalPath: String?) -> Unit,
+    onCancel: () -> Unit
 ) {
     val c = UniversalTheme.colors
     val clipboard = LocalClipboardManager.current
 
     var selectedPlatform by remember { mutableStateOf(TerminalPlatform.WINDOWS) }
-    var broker by remember { mutableStateOf("") }
+    var selectedTerminalPath by remember { mutableStateOf<String?>(null) }
+    var broker by remember { mutableStateOf(initialBroker) }
     var server by remember { mutableStateOf("") }
     var loginText by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var accountType by remember { mutableStateOf(AccountType.DEMO) }
     var showPassword by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
+
+    val matchingTerminals = remember(terminals, selectedPlatform) {
+        terminals.filter { terminal ->
+            when (selectedPlatform) {
+                TerminalPlatform.WINDOWS -> terminal.platform.lowercase().contains("windows")
+                TerminalPlatform.MACOS -> terminal.platform.lowercase().contains("mac")
+                TerminalPlatform.VPS -> true
+            }
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -67,7 +83,7 @@ fun AccountLinkingScreen(
         IosLargeHeader(
             eyebrow = "Terminal Setup",
             title = "Link MT5 Account",
-            subtitle = "Select your terminal environment and paste or enter credentials."
+            subtitle = "Pick your terminal environment, then paste or enter broker credentials."
         )
 
         BasicText(
@@ -78,7 +94,10 @@ fun AccountLinkingScreen(
         TerminalPlatform.entries.forEach { platform ->
             IosPressCard(
                 selected = selectedPlatform == platform,
-                onClick = { selectedPlatform = platform },
+                onClick = {
+                    selectedPlatform = platform
+                    selectedTerminalPath = null
+                },
                 modifier = Modifier.padding(vertical = 4.dp)
             ) {
                 Row(
@@ -109,15 +128,50 @@ fun AccountLinkingScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
+        if (matchingTerminals.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
+            IosGroupedSection(header = "Registered Terminals") {
+                Column {
+                    matchingTerminals.forEachIndexed { index, terminal ->
+                        if (index > 0) IosDivider()
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                BasicText(
+                                    text = terminal.name,
+                                    style = UniversalTypography.body.copy(color = c.textPrimary)
+                                )
+                                BasicText(
+                                    text = terminal.path.ifBlank { "Path not reported" },
+                                    style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                                )
+                            }
+                            AppChip(
+                                text = if (selectedTerminalPath == terminal.path) "Attached" else "Use",
+                                selected = selectedTerminalPath == terminal.path,
+                                onClick = {
+                                    selectedTerminalPath =
+                                        if (selectedTerminalPath == terminal.path) null else terminal.path
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
 
+        Spacer(modifier = Modifier.height(14.dp))
         val pasteInteraction = remember { MutableInteractionSource() }
         AppOutlineButton(
             text = "Quick Paste Credentials from Clipboard",
             onClick = {
                 val clip = clipboard.getText()?.text.orEmpty()
                 if (clip.isBlank()) {
-                    feedback = "Clipboard is empty. Copy your MT5 broker email or message first."
+                    feedback = "Clipboard is empty. Copy your MT5 broker message or email first."
                 } else {
                     val parsed = CredentialParser.parse(clip)
                     if (parsed.broker.isNotBlank()) broker = parsed.broker
@@ -126,7 +180,7 @@ fun AccountLinkingScreen(
                     if (parsed.password.isNotBlank()) password = parsed.password
                     accountType = parsed.accountType
                     feedback = if (parsed.warnings.isEmpty()) {
-                        "Credentials parsed from clipboard. Review carefully before connecting."
+                        "Credentials parsed from clipboard. Review every field before connecting."
                     } else {
                         parsed.warnings.joinToString(" ")
                     }
@@ -207,10 +261,11 @@ fun AccountLinkingScreen(
             }
         }
 
-        if (feedback != null) {
+        val message = feedback
+        if (message != null) {
             Spacer(modifier = Modifier.height(12.dp))
             BasicText(
-                text = feedback!!,
+                text = message,
                 style = UniversalTypography.footnote.copy(color = c.textSecondary, lineHeight = 16.sp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -225,25 +280,19 @@ fun AccountLinkingScreen(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             AppOutlineButton(
-                text = "Clear",
-                onClick = {
-                    broker = ""
-                    server = ""
-                    loginText = ""
-                    password = ""
-                    feedback = null
-                },
+                text = "Back",
+                onClick = onCancel,
                 modifier = Modifier.weight(1f)
             )
             AppPrimaryButton(
-                text = "Connect MT5",
+                text = if (busy) "Connecting…" else "Connect MT5",
                 onClick = {
                     val login = loginText.toLongOrNull()
                     if (broker.isBlank() || server.isBlank() || login == null || password.isBlank()) {
                         feedback = "Complete broker, server, numeric login ID, and password before connecting."
                     } else {
                         feedback = null
-                        onConnectClick(broker.trim(), server.trim(), login, password, accountType)
+                        onConnectClick(broker.trim(), server.trim(), login, password, accountType, selectedTerminalPath)
                     }
                 },
                 modifier = Modifier.weight(1f)
