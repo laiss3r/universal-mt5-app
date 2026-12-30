@@ -2,6 +2,15 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.5.1] — 2026-12-30
+
+### Added
+- Credit line on the Home dashboard: "Developed with love by Laiser (@laiss3r)".
+
+### Changed
+- Repository history is authored solely by Laiser — no co-author trailers, so the project shows a
+  single contributor.
+
 ## [1.5.0] — 2026-12-30
 
 ### Added
