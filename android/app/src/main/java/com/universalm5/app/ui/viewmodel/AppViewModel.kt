@@ -3,6 +3,7 @@ package com.universalm5.app.ui.viewmodel
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.universalm5.app.core.util.CompanionUrlValidator
 import com.universalm5.app.data.local.AppPreferences
 import com.universalm5.app.data.parse.JsonMappers
 import com.universalm5.app.data.remote.AgentApiClient
@@ -118,7 +119,13 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
     fun setCompanionUrl(url: String) {
         prefs.companionUrl = url
         invalidateApi()
-        _state.update { it.copy(companionUrl = url) }
+        val validation = CompanionUrlValidator.validate(url)
+        val warning = when (validation) {
+            is CompanionUrlValidator.Result.Invalid -> validation.message
+            is CompanionUrlValidator.Result.Warning -> validation.message
+            is CompanionUrlValidator.Result.Valid -> null
+        }
+        _state.update { it.copy(companionUrl = url, banner = warning) }
     }
 
     fun setDeviceName(name: String) {

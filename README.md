@@ -2,12 +2,12 @@
 
 A completely free, open-source, local-first Android application and Windows companion for connecting, monitoring, and trading on MetaTrader 5 (MT5) terminals remotely.
 
-- **Latest Release (`v1.0.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.0.0
-- **Android Release APK:** [app-release-unsigned.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.0.0/app-release-unsigned.apk)
-- **Android App Bundle:** [app-release.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.0.0/app-release.aab)
-- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.0.0/UniversalMT5Companion.exe)
-- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.0.0/UniversalMT5Companion-windows.zip)
-- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.0.0/universal-mt5-mql5.zip)
+- **Latest Release (`v1.2.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.2.0
+- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-android.apk)
+- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-android.aab)
+- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/UniversalMT5Companion.exe)
+- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/UniversalMT5Companion-windows.zip)
+- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-mql5.zip)
 
 ---
 
@@ -20,9 +20,26 @@ A completely free, open-source, local-first Android application and Windows comp
 
 ---
 
+## What is wired end-to-end (v1.2.0)
+
+| Area | Behaviour |
+| --- | --- |
+| Pairing | One-time pairing code → bearer token stored in Android Keystore (AES-GCM) and remembered across restarts |
+| Live stream | Authenticated WebSocket (`/ws/live`) with exponential backoff (1s → 30s) plus a 4s HTTP snapshot fallback |
+| Dashboard | Real balance / equity / margin / free margin / floating P&L / position counts from MT5 |
+| Trade | Market Watch symbols and OHLC candles from the terminal, timeframes M1–MN1, explicit live-trade confirmation sheet |
+| Positions | Open positions, pending orders and 30-day deal history; modify SL/TP and partial or full close |
+| Terminals | Discover, register, activate, rename, remove terminals; unpair the phone |
+| Risk | Limits stored **and enforced on the companion**: emergency stop, max lot size, max open positions, max daily loss, max drawdown % |
+| Security | Live-trade confirmation enforced server-side for real-money accounts, idempotent execution, audit log |
+
+Nothing is simulated: when no MT5 terminal is connected every screen shows an honest empty state instead of fake prices or fake fills.
+
+---
+
 ## Components
 
-- `android/` — Native Kotlin + Jetpack Compose + Material 3 Android app (`com.universalm5.app`, minSdk 26).
+- `android/` — Native Kotlin + Jetpack Compose Android app (`com.universalm5.app`, minSdk 26) with a custom iOS 27 Liquid Glass design system. **Zero Google Material dependencies.**
 - `windows-agent/` — Python + FastAPI + WebSocket + SQLite + official `MetaTrader5` companion agent.
 - `mql5/` — Optional MQL5 Expert Advisor bridge (`UniversalMT5Bridge.mq5`).
 - `.github/workflows/` — Android CI, Windows Companion CI, and Release workflows.

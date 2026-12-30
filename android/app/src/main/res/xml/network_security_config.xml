@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Universal MT5 talks to the user's own Windows companion agent over private networks.
+  Cleartext is permitted because LAN / Tailscale / WireGuard addresses are entered as raw
+  IPs at runtime and Android network-security-config cannot express CIDR ranges.
+  The app warns loudly for plain HTTP to public hosts (see CompanionUrlValidator):
+  use HTTPS or a private address instead.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
