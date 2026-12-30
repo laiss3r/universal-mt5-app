@@ -2,6 +2,12 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.2.1] — 2026-12-30
+
+### Fixed
+- Market Watch search is debounced (350 ms) so typing cannot burst the companion rate limiter
+  (120 requests/minute) and lock the user out with HTTP 429.
+
 ## [1.2.0] — 2026-12-29
 
 ### Added

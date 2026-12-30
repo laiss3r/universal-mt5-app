@@ -76,6 +76,7 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     private var wsClient: AgentWebSocketClient? = null
     private var pollJob: Job? = null
+    private var symbolSearchJob: Job? = null
 
     private var cachedApi: AgentApiClient? = null
     private var cachedKey: Pair<String, String?>? = null
@@ -337,9 +338,12 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Debounced Market Watch search: typing never bursts the companion rate limiter. */
     fun searchSymbols(query: String) {
         if (!prefs.isPaired) return
-        viewModelScope.launch {
+        symbolSearchJob?.cancel()
+        symbolSearchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
             api().fetchSymbols(query.takeIf { it.isNotBlank() }).onSuccess { arr ->
                 _state.update { it.copy(symbols = JsonMappers.symbols(arr)) }
             }
@@ -596,5 +600,6 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val POLL_INTERVAL_MS = 4_000L
+        private const val SEARCH_DEBOUNCE_MS = 350L
     }
 }

@@ -2,12 +2,12 @@
 
 A completely free, open-source, local-first Android application and Windows companion for connecting, monitoring, and trading on MetaTrader 5 (MT5) terminals remotely.
 
-- **Latest Release (`v1.2.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.2.0
-- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-android.apk)
-- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-android.aab)
-- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/UniversalMT5Companion.exe)
-- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/UniversalMT5Companion-windows.zip)
-- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.0/universal-mt5-mql5.zip)
+- **Latest Release (`v1.2.1`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.2.1
+- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-android.apk)
+- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-android.aab)
+- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/UniversalMT5Companion.exe)
+- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/UniversalMT5Companion-windows.zip)
+- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-mql5.zip)
 
 ---
 
@@ -20,7 +20,7 @@ A completely free, open-source, local-first Android application and Windows comp
 
 ---
 
-## What is wired end-to-end (v1.2.0)
+## What is wired end-to-end (v1.2.1)
 
 | Area | Behaviour |
 | --- | --- |
