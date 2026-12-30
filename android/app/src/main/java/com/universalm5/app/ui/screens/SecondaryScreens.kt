@@ -1,5 +1,6 @@
 package com.universalm5.app.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -537,7 +538,8 @@ fun TerminalsScreen(
     onRevokeDevice: () -> Unit,
     diagnostics: List<DiagnosticStep> = emptyList(),
     diagnosing: Boolean = false,
-    onRunDiagnostics: () -> Unit = {}
+    onRunDiagnostics: () -> Unit = {},
+    onOpenGuide: () -> Unit = {}
 ) {
     val c = UniversalTheme.colors
     var pairingCode by remember { mutableStateOf("") }
@@ -585,6 +587,12 @@ fun TerminalsScreen(
                     AppPrimaryButton(
                         text = if (busy) "Pairing…" else "Pair with Windows Companion",
                         onClick = { onPair(pairingCode, deviceName) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    AppOutlineButton(
+                        text = "Open the free setup guide",
+                        onClick = onOpenGuide,
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
@@ -820,7 +828,9 @@ fun SettingsScreen(
     onSaveRisk: (RiskSettings) -> Unit,
     onEmergencyStop: () -> Unit,
     onDisconnectAccount: () -> Unit,
-    onOpenLinking: () -> Unit
+    onOpenLinking: () -> Unit,
+    onOpenGuide: () -> Unit = {},
+    onOpenAuthor: () -> Unit = {}
 ) {
     val c = UniversalTheme.colors
     var maxLot by remember(risk.maxLotSize) { mutableStateOf(risk.maxLotSize.toString()) }
@@ -982,11 +992,36 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(14.dp))
+        IosPressCard(onClick = onOpenGuide) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    BasicText(
+                        text = "Connect for free — setup guide",
+                        style = UniversalTypography.headline.copy(color = c.textPrimary)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    BasicText(
+                        text = "8 steps from download to your first trade",
+                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                    )
+                }
+                BasicText(
+                    text = "→",
+                    style = UniversalTypography.headline.copy(color = c.textSecondary)
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
         IosGroupedSection(header = "About") {
             Column(modifier = Modifier.padding(vertical = 10.dp)) {
                 BasicText(
-                    text = "Universal MT5 v1.4.0",
+                    text = "Universal MT5 v1.5.0",
                     style = UniversalTypography.headline.copy(color = c.textPrimary)
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -994,6 +1029,25 @@ fun SettingsScreen(
                     text = "100% free and open source. Zero Google Material dependencies. Local-first: " +
                         "no paid APIs, no relay servers, no mandatory VPS.",
                     style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                IosDivider()
+                Spacer(modifier = Modifier.height(12.dp))
+                BasicText(
+                    text = "Developed with love by Laiser",
+                    style = UniversalTypography.body.copy(
+                        color = c.textPrimary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                BasicText(
+                    text = "github.com/laiss3r",
+                    style = UniversalTypography.footnote.copy(
+                        color = c.textSecondary,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    modifier = Modifier.clickable { onOpenAuthor() }
                 )
             }
         }

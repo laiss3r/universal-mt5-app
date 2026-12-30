@@ -49,7 +49,8 @@ fun DashboardScreen(
     onLinkAccount: () -> Unit,
     onOpenTrade: () -> Unit = {},
     onOpenPositions: () -> Unit = {},
-    onOpenTerminals: () -> Unit = {}
+    onOpenTerminals: () -> Unit = {},
+    onOpenGuide: () -> Unit = {}
 ) {
     val c = UniversalTheme.colors
     val na = "—"
@@ -193,6 +194,29 @@ fun DashboardScreen(
                         style = UniversalTypography.footnote.copy(color = c.textSecondary)
                     )
                 }
+            }
+        }
+        Spacer(modifier = Modifier.height(10.dp))
+        IosPressCard(onClick = onOpenGuide) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    BasicText(
+                        text = "Setup Guide — connect for free",
+                        style = UniversalTypography.headline.copy(color = c.textPrimary)
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    BasicText(
+                        text = "8 steps · PC + phone · no paid services",
+                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                    )
+                }
+                BasicText(
+                    text = "→",
+                    style = UniversalTypography.headline.copy(color = c.textSecondary)
+                )
             }
         }
         Spacer(modifier = Modifier.height(10.dp))

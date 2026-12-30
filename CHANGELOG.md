@@ -2,6 +2,19 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] — 2026-12-30
+
+### Added
+- **In-app setup tutorial** (8 steps, plus troubleshooting) reachable from the Home dashboard, the
+  Settings tab and the unpaired Terminals tab — includes the exact commands, the firewall rule and the
+  zero-cost explanation.
+- **Credits:** "Developed with love by Laiser" with a link to `github.com/laiss3r` in Settings → About
+  and at the end of the tutorial.
+- **README walkthrough with screenshots:** four generated illustrations covering companion startup,
+  pairing, end-to-end diagnostics and the connected dashboard
+  (`docs/screenshots/connect/`, regenerable via `docs/screenshots/generate_connect_shots.py`).
+- README now documents credits, the toolchain and a risk disclaimer.
+
 ## [1.4.0] — 2026-12-30
 
 ### Added

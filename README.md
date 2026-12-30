@@ -11,6 +11,49 @@ A completely free, open-source, local-first Android application and Windows comp
 
 ---
 
+## Connect in 4 steps — completely free
+
+No account, no subscription, no cloud relay, no VPS. Your phone talks straight to your own Windows PC.
+
+### Step 1 — Start the companion on Windows
+Download `UniversalMT5Companion.exe`, open PowerShell in that folder and run it in LAN mode:
+
+```powershell
+.\UniversalMT5Companion.exe --lan
+```
+
+It prints the address your phone should use **and a one-time pairing code**:
+
+<img src="docs/screenshots/connect/01-companion-startup.png" alt="Companion prints its LAN address and a one-time pairing code" width="720">
+
+> If Windows Firewall prompts you, allow **private networks**. Blocked anyway? Run in an admin PowerShell:
+> `New-NetFirewallRule -DisplayName "Universal MT5" -Direction Inbound -LocalPort 8765 -Protocol TCP -Action Allow`
+
+### Step 2 — Pair the phone
+Install the APK, open **Terminals**, paste the address and the code, tap **Pair with Windows Companion**.
+The token is stored encrypted with Android Keystore, so this is a one-time step.
+
+<img src="docs/screenshots/connect/02-pair-from-phone.png" alt="Terminals tab: companion URL, device name and one-time pairing code" width="330">
+
+### Step 3 — Prove the whole chain works
+Tap **Run End-to-End Test**. Ten real checks run — address, phone → companion, companion → MT5 terminal,
+terminal → broker, pairing token, authenticated snapshot, WebSocket stream, Market Watch, chart data and
+risk policy — each returning `OK`, `WARN` or `FAIL` with the honest reason.
+
+<img src="docs/screenshots/connect/03-run-diagnostics.png" alt="End-to-end diagnostics showing every hop as OK" width="330">
+
+### Step 4 — Link the account and trade
+Go back to **Home → Link MT5 Account**, choose Windows / MacBook (experimental) / VPS, enter the broker
+credentials (or use Quick Paste). Demo and Live are separated, and every live order needs an explicit
+confirmation sheet.
+
+<img src="docs/screenshots/connect/04-connected-and-ready.png" alt="Dashboard with all three connection layers green and live balance" width="330">
+
+The same guide ships **inside the app**: Home → *Setup Guide*, Settings → *Connect for free*, or from the
+Terminals tab while unpaired.
+
+---
+
 ## Key Principles
 
 - **Zero mandatory cost:** No subscription, no paid backend, no paid relay, no mandatory VPS, no paid broker API.
@@ -182,3 +225,26 @@ The **Home** dashboard reports three independent connection states:
 - [Security](SECURITY.md)
 - [Testing](TESTING.md)
 - [Zero-Cost Audit](ZERO_COST_AUDIT.md)
+
+---
+
+## Credits
+
+**Developed with love by Laiser** — [@laiss3r](https://github.com/laiss3r)
+
+Universal MT5 is a solo-maintained, free and open-source project: no company, no funding, no paid tiers.
+Issues, ideas and pull requests are welcome in the [issue tracker](https://github.com/laiss3r/universal-mt5-app/issues).
+
+### Built with
+
+- [Jetpack Compose](https://developer.android.com/jetpack/compose) — custom iOS 27 Liquid Glass design system, no Google Material dependency
+- [OkHttp](https://square.github.io/okhttp/) — HTTP + WebSocket transport
+- [FastAPI](https://fastapi.tiangolo.com/) and [uvicorn](https://www.uvicorn.org/) — Windows companion agent
+- [MetaTrader5 Python package](https://www.mql5.com/en/docs/python_metatrader5) — official broker/terminal integration
+- [PyInstaller](https://pyinstaller.org/) — single-file Windows companion build
+
+### Disclaimer
+
+Trading leveraged instruments carries a high risk of loss. Universal MT5 is an interface to *your own*
+terminal: it is not a broker, gives no financial advice, and cannot guarantee execution. Test on a demo
+account first.

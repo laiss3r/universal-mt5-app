@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -37,6 +38,7 @@ import com.universalm5.app.ui.screens.PositionsScreen
 import com.universalm5.app.ui.screens.SettingsScreen
 import com.universalm5.app.ui.screens.TerminalsScreen
 import com.universalm5.app.ui.screens.TradeScreen
+import com.universalm5.app.ui.screens.TutorialScreen
 import com.universalm5.app.ui.theme.UniversalTheme
 import com.universalm5.app.ui.theme.UniversalTypography
 import com.universalm5.app.ui.viewmodel.AppViewModel
@@ -55,6 +57,8 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
     val state by viewModel.state.collectAsState()
     var selectedTab by remember { mutableStateOf(BottomTab.HOME) }
     var showLinking by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
+    val uriHandler = LocalUriHandler.current
 
     Column(
         modifier = Modifier
@@ -94,7 +98,20 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
         }
 
         Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (showLinking) {
+            if (showGuide) {
+                TutorialScreen(
+                    paired = state.paired,
+                    onOpenTerminals = {
+                        showGuide = false
+                        selectedTab = BottomTab.TERMINALS
+                    },
+                    onOpenLinking = {
+                        showGuide = false
+                        showLinking = true
+                    },
+                    onBack = { showGuide = false }
+                )
+            } else if (showLinking) {
                 AccountLinkingScreen(
                     terminals = state.terminals,
                     initialBroker = "",
@@ -123,7 +140,8 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
                         onLinkAccount = { showLinking = true },
                         onOpenTrade = { selectedTab = BottomTab.TRADE },
                         onOpenPositions = { selectedTab = BottomTab.POSITIONS },
-                        onOpenTerminals = { selectedTab = BottomTab.TERMINALS }
+                        onOpenTerminals = { selectedTab = BottomTab.TERMINALS },
+                        onOpenGuide = { showGuide = true }
                     )
 
                     BottomTab.TRADE -> TradeScreen(
@@ -173,7 +191,8 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
                         onRevokeDevice = { viewModel.revokePairing() },
                         diagnostics = state.diagnostics,
                         diagnosing = state.diagnosing,
-                        onRunDiagnostics = { viewModel.runDiagnostics() }
+                        onRunDiagnostics = { viewModel.runDiagnostics() },
+                        onOpenGuide = { showGuide = true }
                     )
 
                     BottomTab.SETTINGS -> SettingsScreen(
@@ -186,7 +205,11 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
                         onSaveRisk = { risk -> viewModel.saveRisk(risk) },
                         onEmergencyStop = { viewModel.emergencyStop() },
                         onDisconnectAccount = { viewModel.disconnectAccount() },
-                        onOpenLinking = { showLinking = true }
+                        onOpenLinking = { showLinking = true },
+                        onOpenGuide = { showGuide = true },
+                        onOpenAuthor = {
+                            runCatching { uriHandler.openUri("https://github.com/laiss3r") }
+                        }
                     )
                 }
             }
@@ -211,13 +234,14 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BottomTab.entries.forEach { tab ->
-                    val isSelected = !showLinking && selectedTab == tab
+                    val isSelected = !showLinking && !showGuide && selectedTab == tab
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(24.dp))
                             .background(if (isSelected) c.actionBg else c.glassSurface.copy(alpha = 0f))
                             .clickable {
                                 showLinking = false
+                                showGuide = false
                                 selectedTab = tab
                             }
                             .padding(horizontal = 13.dp, vertical = 10.dp),
