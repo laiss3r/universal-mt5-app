@@ -275,6 +275,13 @@ fun DashboardScreen(
                 style = UniversalTypography.headline.copy(color = c.actionFg)
             )
         }
+
+        Spacer(modifier = Modifier.height(20.dp))
+        BasicText(
+            text = "Developed with love by Laiser (@laiss3r)",
+            style = UniversalTypography.caption.copy(color = c.textTertiary),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)
+        )
     }
 }
 
