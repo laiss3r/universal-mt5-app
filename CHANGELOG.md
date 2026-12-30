@@ -2,6 +2,22 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] — 2026-12-30
+
+### Added
+- **Companion onboarding:** `UniversalMT5Companion.exe` now prints the bind address, every LAN /
+  Tailscale IPv4 address, and a fresh one-time pairing code at startup, so a phone can pair without
+  running any command.
+- `--lan` flag (or `UNIVERSAL_MT5_HOST=0.0.0.0`) binds the companion so the phone can reach it, with an
+  explicit warning when it is still loopback-only.
+- `--no-pairing-code` for unattended/server use.
+- `windows-agent/scripts/e2e_live.py`: a real end-to-end HTTP + WebSocket smoke test that pairs a
+  device and walks the authenticated API against a running companion.
+
+### Changed
+- Companion launcher runs the ASGI app directly instead of re-importing the module, so a packaged
+  EXE starts one application instance.
+
 ## [1.3.0] — 2026-12-30
 
 ### Fixed

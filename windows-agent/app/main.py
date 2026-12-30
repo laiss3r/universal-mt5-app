@@ -492,7 +492,6 @@ app = create_app()
 
 
 if __name__ == "__main__":
-    import uvicorn
-    from app.config import HOST, PORT
+    from app.launcher import run
 
-    uvicorn.run("app.main:app", host=HOST, port=PORT, reload=False)
+    run()

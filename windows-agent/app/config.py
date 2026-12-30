@@ -6,7 +6,7 @@ import os
 from pathlib import Path
 
 APP_NAME = "Universal MT5 Companion"
-APP_VERSION = "1.2.0"
+APP_VERSION = "1.4.0"
 
 DATA_DIR = Path(os.environ.get("UNIVERSAL_MT5_DATA_DIR", Path.home() / ".universal-mt5"))
 DB_PATH = Path(os.environ.get("UNIVERSAL_MT5_DB_PATH", DATA_DIR / "agent.db"))

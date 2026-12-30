@@ -2,12 +2,12 @@
 
 A completely free, open-source, local-first Android application and Windows companion for connecting, monitoring, and trading on MetaTrader 5 (MT5) terminals remotely.
 
-- **Latest Release (`v1.3.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.3.0
-- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-android.apk)
-- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-android.aab)
-- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/UniversalMT5Companion.exe)
-- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/UniversalMT5Companion-windows.zip)
-- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-mql5.zip)
+- **Latest Release (`v1.4.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.4.0
+- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.4.0/universal-mt5-android.apk)
+- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.4.0/universal-mt5-android.aab)
+- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.4.0/UniversalMT5Companion.exe)
+- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.4.0/UniversalMT5Companion-windows.zip)
+- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.4.0/universal-mt5-mql5.zip)
 
 ---
 
@@ -20,7 +20,7 @@ A completely free, open-source, local-first Android application and Windows comp
 
 ---
 
-## What is wired end-to-end (v1.3.0)
+## What is wired end-to-end (v1.4.0)
 
 | Area | Behaviour |
 | --- | --- |
@@ -53,10 +53,15 @@ Universal MT5 does **not** require a central cloud server or paid relay. Your An
 
 ### 1. Local Wi-Fi (LAN) — Best for Home / Office
 - Connect both your Android phone and Windows PC to the same Wi-Fi network.
-- Start the Windows companion bound to your local interface:
+- Start the companion in LAN mode — it prints your addresses **and a one-time pairing code**:
   ```powershell
-  $env:UNIVERSAL_MT5_HOST = "0.0.0.0"
-  .\UniversalMT5Companion.exe
+  .\UniversalMT5Companion.exe --lan
+  ```
+  ```text
+  Universal MT5 Companion 1.4.0
+  Listening on http://0.0.0.0:8765
+  Phone can use: http://192.168.1.50:8765
+  One-time pairing code: AGB8-8WVV   (valid 5 minutes, single use)
   ```
 - In the Android app (**Terminals** tab), enter:
   ```text
