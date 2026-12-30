@@ -2,7 +2,23 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
-## [1.5.1] — 2026-12-30
+## [1.5.2] — 2026-12-28
+
+### Added
+- **Full screenshot tutorial in the README**, in two parts:
+  - *Part 1 — Connect MetaTrader 5 itself (PC):* the login dialog, the server drop-down showing demo vs
+    live lines, and the terminal status bar that must read `Connected`.
+  - *Part 2 — How the app works, screen by screen:* Home (dark), Terminals + diagnostics, Link MT5
+    Account, Trade (Market Watch), Confirm Live Trade, Positions, Settings, in-app Setup Guide and
+    Home (light) — nine screens, each with a caption explaining what is real and what the guardrails do.
+- `docs/screenshots/generate_tutorial_shots.py` — reproducible generator for the 12 tutorial images
+  (SVG source + PNG renders) in `docs/screenshots/tutorial/`.
+
+### Changed
+- README download links and version references bumped to `v1.5.2`.
+- Version code 11 / version name `1.5.2`.
+
+## [1.5.1] — 2026-12-28
 
 ### Added
 - Credit line on the Home dashboard: "Developed with love by Laiser (@laiss3r)".
@@ -11,7 +27,7 @@ All notable changes to Universal MT5. This project follows [Semantic Versioning]
 - Repository history is authored solely by Laiser — no co-author trailers, so the project shows a
   single contributor.
 
-## [1.5.0] — 2026-12-30
+## [1.5.0] — 2026-12-28
 
 ### Added
 - **In-app setup tutorial** (8 steps, plus troubleshooting) reachable from the Home dashboard, the
