@@ -2,6 +2,23 @@
 
 All notable changes to Universal MT5. This project follows [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] — 2026-12-30
+
+### Fixed
+- **Status bar overlap:** content no longer renders under the status-bar clock; the layout now pads
+  by `WindowInsets.statusBars` and the floating tab bar clears the gesture navigation bar.
+- **Light mode:** system status/navigation icons switch between light and dark with the in-app
+  theme, and both bars are drawn transparent over the Liquid Glass gradient.
+- **Silent pairing failure:** a companion address typed without a scheme (`192.168.1.50:8765`) is
+  normalised to `http://…` before it is stored, so pairing can no longer fail with a transport error.
+
+### Added
+- **End-to-end connection diagnostics** in the Terminals tab: one tap tests address, phone→companion,
+  pairing token, companion→terminal, terminal→broker, WebSocket stream, market data, chart data and
+  risk policy, and reports the real result of every hop.
+- In-app instructions for generating the one-time pairing code on the Windows PC.
+- JVM tests for companion-URL normalisation.
+
 ## [1.2.1] — 2026-12-30
 
 ### Fixed

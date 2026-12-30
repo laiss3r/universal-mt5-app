@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -77,6 +80,30 @@ val LocalUniversalColors = staticCompositionLocalOf { DarkPalette }
 object UniversalTheme {
     val colors: UniversalColors
         @Composable get() = LocalUniversalColors.current
+}
+
+/**
+ * Keeps the system status/navigation bar icons legible for the active palette and removes the
+ * platform scrims so the Liquid Glass background flows edge to edge (fixes text sitting under
+ * the status bar clock).
+ */
+@Composable
+fun UniversalSystemBars(darkTheme: Boolean) {
+    val view = LocalView.current
+    if (view.isInEditMode) return
+    SideEffect {
+        var context: android.content.Context? = view.context
+        while (context is android.content.ContextWrapper && context !is android.app.Activity) {
+            context = context.baseContext
+        }
+        val window = (context as? android.app.Activity)?.window ?: return@SideEffect
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        val controller = WindowCompat.getInsetsController(window, view)
+        controller.isAppearanceLightStatusBars = !darkTheme
+        controller.isAppearanceLightNavigationBars = !darkTheme
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+    }
 }
 
 @Composable

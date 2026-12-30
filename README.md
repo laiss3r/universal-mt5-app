@@ -2,12 +2,12 @@
 
 A completely free, open-source, local-first Android application and Windows companion for connecting, monitoring, and trading on MetaTrader 5 (MT5) terminals remotely.
 
-- **Latest Release (`v1.2.1`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.2.1
-- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-android.apk)
-- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-android.aab)
-- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/UniversalMT5Companion.exe)
-- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/UniversalMT5Companion-windows.zip)
-- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.2.1/universal-mt5-mql5.zip)
+- **Latest Release (`v1.3.0`):** https://github.com/laiss3r/universal-mt5-app/releases/tag/v1.3.0
+- **Android APK (signed, installable):** [universal-mt5-android.apk](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-android.apk)
+- **Android App Bundle:** [universal-mt5-android.aab](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-android.aab)
+- **Windows Companion EXE:** [UniversalMT5Companion.exe](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/UniversalMT5Companion.exe)
+- **Windows Companion ZIP:** [UniversalMT5Companion-windows.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/UniversalMT5Companion-windows.zip)
+- **MQL5 Bridge Source:** [universal-mt5-mql5.zip](https://github.com/laiss3r/universal-mt5-app/releases/download/v1.3.0/universal-mt5-mql5.zip)
 
 ---
 
@@ -20,7 +20,7 @@ A completely free, open-source, local-first Android application and Windows comp
 
 ---
 
-## What is wired end-to-end (v1.2.1)
+## What is wired end-to-end (v1.3.0)
 
 | Area | Behaviour |
 | --- | --- |
@@ -31,7 +31,8 @@ A completely free, open-source, local-first Android application and Windows comp
 | Positions | Open positions, pending orders and 30-day deal history; modify SL/TP and partial or full close |
 | Terminals | Discover, register, activate, rename, remove terminals; unpair the phone |
 | Risk | Limits stored **and enforced on the companion**: emergency stop, max lot size, max open positions, max daily loss, max drawdown % |
-| Security | Live-trade confirmation enforced server-side for real-money accounts, idempotent execution, audit log |
+| Diagnostics | One-tap end-to-end test of every hop (address → companion → terminal → broker → stream → market data) with honest per-step results |
+| Appearance | iOS 27 Liquid Glass in **both dark and light mode**, with matching status/navigation bar icons |
 
 Nothing is simulated: when no MT5 terminal is connected every screen shows an honest empty state instead of fake prices or fake fills.
 

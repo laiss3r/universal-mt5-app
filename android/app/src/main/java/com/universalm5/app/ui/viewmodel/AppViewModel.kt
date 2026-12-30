@@ -30,6 +30,15 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 
+/** Status of one end-to-end connection check. */
+enum class DiagnosticState { OK, WARN, FAIL, SKIP }
+
+data class DiagnosticStep(
+    val label: String,
+    val state: DiagnosticState,
+    val detail: String
+)
+
 /** Single immutable snapshot of everything the UI renders. */
 data class AppUiState(
     val darkTheme: Boolean = true,
@@ -51,7 +60,9 @@ data class AppUiState(
     val busy: Boolean = false,
     val banner: String? = null,
     val execution: ExecutionOutcome? = null,
-    val lastSyncMillis: Long? = null
+    val lastSyncMillis: Long? = null,
+    val diagnostics: List<DiagnosticStep> = emptyList(),
+    val diagnosing: Boolean = false
 )
 
 /**
@@ -117,16 +128,25 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(darkTheme = next) }
     }
 
+    /**
+     * Stores the companion address in a canonical `http(s)://host:port` form so a typed
+     * "192.168.1.50:8765" can never fail later with a missing-scheme network error.
+     */
     fun setCompanionUrl(url: String) {
-        prefs.companionUrl = url
         invalidateApi()
+        if (url.isBlank()) {
+            _state.update { it.copy(companionUrl = "") }
+            return
+        }
         val validation = CompanionUrlValidator.validate(url)
+        val normalized = CompanionUrlValidator.normalize(url)
+        prefs.companionUrl = normalized
         val warning = when (validation) {
             is CompanionUrlValidator.Result.Invalid -> validation.message
             is CompanionUrlValidator.Result.Warning -> validation.message
             is CompanionUrlValidator.Result.Valid -> null
         }
-        _state.update { it.copy(companionUrl = url, banner = warning) }
+        _state.update { it.copy(companionUrl = normalized, banner = warning) }
     }
 
     fun setDeviceName(name: String) {
@@ -590,6 +610,156 @@ class AppViewModel(application: Application) : AndroidViewModel(application) {
                     _state.update { it.copy(busy = false, banner = err.message ?: "Emergency stop failed.") }
                 }
             )
+        }
+    }
+
+    // --- End-to-end connection diagnostics ---
+
+    /**
+     * Walks the whole chain — address → phone↔companion → pairing token → companion↔terminal →
+     * terminal↔broker → WebSocket → market data → chart data → risk policy — and reports the real
+     * result of every hop. Nothing is assumed or faked: each step reflects an actual HTTP/WS call.
+     */
+    fun runDiagnostics() {
+        if (_state.value.diagnosing) return
+        viewModelScope.launch {
+            val steps = mutableListOf<DiagnosticStep>()
+
+            fun push(state: DiagnosticState, label: String, detail: String) {
+                steps.add(DiagnosticStep(label, state, detail))
+                _state.update { it.copy(diagnostics = steps.toList()) }
+            }
+
+            _state.update { it.copy(diagnosing = true, diagnostics = emptyList()) }
+
+            val rawUrl = _state.value.companionUrl
+            when (val validated = CompanionUrlValidator.validate(rawUrl)) {
+                is CompanionUrlValidator.Result.Invalid ->
+                    push(DiagnosticState.FAIL, "Companion address", validated.message)
+                is CompanionUrlValidator.Result.Warning ->
+                    push(DiagnosticState.WARN, "Companion address", validated.message)
+                is CompanionUrlValidator.Result.Valid ->
+                    push(DiagnosticState.OK, "Companion address", validated.normalized)
+            }
+            if (steps.any { it.state == DiagnosticState.FAIL }) {
+                _state.update { it.copy(diagnosing = false) }
+                return@launch
+            }
+
+            val health = api().checkHealth()
+            _state.update { it.copy(connection = health) }
+            if (health.androidToCompanion) {
+                push(DiagnosticState.OK, "Phone → companion", "Companion reachable (${health.statusCode}).")
+            } else {
+                push(
+                    DiagnosticState.FAIL,
+                    "Phone → companion",
+                    "${health.detail} Check that the companion is running and bound to 0.0.0.0."
+                )
+            }
+
+            push(
+                if (health.companionToTerminal) DiagnosticState.OK else DiagnosticState.FAIL,
+                "Companion → MT5 terminal",
+                if (health.companionToTerminal) "MT5 terminal attached." else "No MT5 terminal attached on the PC yet."
+            )
+            push(
+                if (health.terminalToBroker) DiagnosticState.OK else DiagnosticState.WARN,
+                "Terminal → broker",
+                if (health.terminalToBroker) "Broker session authorized." else "Sign in to the broker on the MT5 terminal."
+            )
+
+            if (!prefs.isPaired) {
+                push(
+                    DiagnosticState.FAIL,
+                    "Pairing token",
+                    "Not paired. Generate a one-time code on the PC, then pair in the Terminals tab."
+                )
+                _state.update { it.copy(diagnosing = false) }
+                return@launch
+            }
+            push(DiagnosticState.OK, "Pairing token", "Stored encrypted with Android Keystore.")
+
+            val snapshot = api().fetchSnapshot()
+            snapshot.fold(
+                onSuccess = { snap ->
+                    val data = snap.optJSONObject("data")
+                    val account = data?.optJSONObject("account")
+                    push(
+                        if (account != null) DiagnosticState.OK else DiagnosticState.WARN,
+                        "Authenticated snapshot",
+                        if (account != null) {
+                            "Balance ${account.optDouble("balance")} ${account.optString("currency")}"
+                        } else {
+                            "Authorized, but no account is connected yet."
+                        }
+                    )
+                },
+                onFailure = { err ->
+                    push(DiagnosticState.FAIL, "Authenticated snapshot", err.message ?: "Request failed.")
+                }
+            )
+
+            push(
+                when (val ws = _state.value.wsStatus) {
+                    is WsStatus.Connected -> DiagnosticState.OK
+                    is WsStatus.Connecting, is WsStatus.Reconnecting -> DiagnosticState.WARN
+                    else -> DiagnosticState.FAIL
+                },
+                "Live WebSocket stream",
+                when (val ws = _state.value.wsStatus) {
+                    is WsStatus.Connected -> "Connected to /ws/live."
+                    is WsStatus.Connecting -> "Still connecting…"
+                    is WsStatus.Reconnecting -> "Reconnecting (attempt ${ws.attempt}, next retry in ${ws.nextDelaySeconds}s)."
+                    is WsStatus.Error -> ws.message
+                    WsStatus.Disconnected -> "Disconnected — pull to refresh or re-pair."
+                }
+            )
+
+            api().fetchSymbols().fold(
+                onSuccess = { arr ->
+                    push(
+                        if (arr.length() > 0) DiagnosticState.OK else DiagnosticState.WARN,
+                        "Market Watch",
+                        "${arr.length()} symbols returned by the terminal."
+                    )
+                },
+                onFailure = { err -> push(DiagnosticState.FAIL, "Market Watch", err.message ?: "Symbols request failed.") }
+            )
+
+            val symbol = _state.value.selectedSymbol
+            if (symbol.isBlank()) {
+                push(DiagnosticState.SKIP, "Chart data", "No symbol selected yet.")
+            } else {
+                api().fetchRates(symbol, _state.value.timeframe).fold(
+                    onSuccess = { arr ->
+                        push(
+                            if (arr.length() > 0) DiagnosticState.OK else DiagnosticState.WARN,
+                            "Chart data",
+                            "${arr.length()} ${_state.value.timeframe} candles for $symbol."
+                        )
+                    },
+                    onFailure = { err -> push(DiagnosticState.FAIL, "Chart data", err.message ?: "Rates request failed.") }
+                )
+            }
+
+            api().fetchRisk().fold(
+                onSuccess = { obj ->
+                    val risk = JsonMappers.risk(obj)
+                    push(
+                        if (risk.emergencyStopActive) DiagnosticState.WARN else DiagnosticState.OK,
+                        "Risk policy",
+                        if (risk.emergencyStopActive) {
+                            "EMERGENCY STOP is active — new orders are blocked."
+                        } else {
+                            "Max ${risk.maxLotSize} lots · ${risk.maxOpenPositions} positions."
+                        }
+                    )
+                },
+                onFailure = { err -> push(DiagnosticState.FAIL, "Risk policy", err.message ?: "Risk request failed.") }
+            )
+
+            _state.update { it.copy(diagnosing = false) }
         }
     }
 

@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.universalm5.app.domain.model.ConnectionState
 import com.universalm5.app.domain.model.DealRow
 import com.universalm5.app.domain.model.MarketSymbol
@@ -44,6 +45,8 @@ import com.universalm5.app.ui.components.OhlcCandle
 import com.universalm5.app.ui.components.liquidGlassSurface
 import com.universalm5.app.ui.theme.UniversalTheme
 import com.universalm5.app.ui.theme.UniversalTypography
+import com.universalm5.app.ui.viewmodel.DiagnosticState
+import com.universalm5.app.ui.viewmodel.DiagnosticStep
 
 private val TIMEFRAMES = listOf("M1", "M5", "M15", "M30", "H1", "H4", "D1", "W1", "MN1")
 
@@ -531,7 +534,10 @@ fun TerminalsScreen(
     onActivate: (String) -> Unit,
     onRename: (String, String) -> Unit,
     onDelete: (String) -> Unit,
-    onRevokeDevice: () -> Unit
+    onRevokeDevice: () -> Unit,
+    diagnostics: List<DiagnosticStep> = emptyList(),
+    diagnosing: Boolean = false,
+    onRunDiagnostics: () -> Unit = {}
 ) {
     val c = UniversalTheme.colors
     var pairingCode by remember { mutableStateOf("") }
@@ -589,6 +595,85 @@ fun TerminalsScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
+            }
+        }
+
+        if (!paired) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .liquidGlassSurface(cornerRadius = 16.dp)
+                    .padding(14.dp)
+            ) {
+                BasicText(
+                    text = "How to get a pairing code",
+                    style = UniversalTypography.subheadline.copy(color = c.textPrimary)
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                BasicText(
+                    text = "1. Start UniversalMT5Companion.exe on the Windows PC with " +
+                        "UNIVERSAL_MT5_HOST=0.0.0.0\n" +
+                        "2. On that PC run:  curl -X POST http://127.0.0.1:8765/api/v1/pairing/code\n" +
+                        "3. Paste the returned one-time code above and tap Pair.",
+                    style = UniversalTypography.footnote.copy(color = c.textSecondary, lineHeight = 17.sp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+        IosGroupedSection(header = "Connection Diagnostics") {
+            Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                if (diagnostics.isEmpty()) {
+                    BasicText(
+                        text = "Run an end-to-end test to check every hop: phone → companion → MT5 terminal → broker, " +
+                            "plus the live stream, market data and risk policy.",
+                        style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                    )
+                } else {
+                    diagnostics.forEachIndexed { index, step ->
+                        if (index > 0) IosDivider()
+                        Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                BasicText(
+                                    text = step.label,
+                                    style = UniversalTypography.body.copy(color = c.textPrimary)
+                                )
+                                BasicText(
+                                    text = when (step.state) {
+                                        DiagnosticState.OK -> "OK"
+                                        DiagnosticState.WARN -> "WARN"
+                                        DiagnosticState.FAIL -> "FAIL"
+                                        DiagnosticState.SKIP -> "SKIP"
+                                    },
+                                    style = UniversalTypography.caption.copy(
+                                        color = when (step.state) {
+                                            DiagnosticState.OK -> c.textPrimary
+                                            DiagnosticState.WARN -> c.textSecondary
+                                            DiagnosticState.FAIL -> c.textSecondary
+                                            DiagnosticState.SKIP -> c.textTertiary
+                                        },
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                )
+                            }
+                            BasicText(
+                                text = step.detail,
+                                style = UniversalTypography.footnote.copy(color = c.textSecondary)
+                            )
+                        }
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                AppPrimaryButton(
+                    text = if (diagnosing) "Testing…" else "Run End-to-End Test",
+                    onClick = onRunDiagnostics,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
 
@@ -901,7 +986,7 @@ fun SettingsScreen(
         IosGroupedSection(header = "About") {
             Column(modifier = Modifier.padding(vertical = 10.dp)) {
                 BasicText(
-                    text = "Universal MT5 v1.2.1",
+                    text = "Universal MT5 v1.3.0",
                     style = UniversalTypography.headline.copy(color = c.textPrimary)
                 )
                 Spacer(modifier = Modifier.height(4.dp))

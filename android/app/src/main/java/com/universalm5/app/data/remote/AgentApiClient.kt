@@ -23,7 +23,8 @@ class AgentApiClient(
     baseUrl: String,
     private val bearerToken: String? = null
 ) {
-    private val baseUrl: String = baseUrl.trim()
+    /** OkHttp requires an explicit scheme — a bare "192.168.1.50:8765" would throw otherwise. */
+    private val baseUrl: String = normalizeBaseUrl(baseUrl)
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(5, TimeUnit.SECONDS)
@@ -33,6 +34,19 @@ class AgentApiClient(
     private val jsonMedia = "application/json; charset=utf-8".toMediaType()
 
     private fun normalizedBase(): String = baseUrl.trimEnd('/')
+
+    companion object {
+        fun normalizeBaseUrl(raw: String): String {
+            val trimmed = raw.trim().trimEnd('/')
+            if (trimmed.isEmpty()) return ""
+            return when {
+                trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true) -> trimmed
+                trimmed.startsWith("ws://", true) -> "http://" + trimmed.substring(5)
+                trimmed.startsWith("wss://", true) -> "https://" + trimmed.substring(6)
+                else -> "http://$trimmed"
+            }
+        }
+    }
 
     private fun authed(path: String): Request.Builder {
         val builder = Request.Builder().url("${normalizedBase()}$path")

@@ -8,10 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -56,6 +60,7 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
         modifier = Modifier
             .fillMaxSize()
             .background(c.background)
+            .windowInsetsPadding(WindowInsets.statusBars)
     ) {
         val banner = state.banner
         if (banner != null) {
@@ -165,7 +170,10 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
                         onActivate = { id -> viewModel.activateTerminal(id) },
                         onRename = { id, name -> viewModel.renameTerminal(id, name) },
                         onDelete = { id -> viewModel.deleteTerminal(id) },
-                        onRevokeDevice = { viewModel.revokePairing() }
+                        onRevokeDevice = { viewModel.revokePairing() },
+                        diagnostics = state.diagnostics,
+                        diagnosing = state.diagnosing,
+                        onRunDiagnostics = { viewModel.runDiagnostics() }
                     )
 
                     BottomTab.SETTINGS -> SettingsScreen(
@@ -184,10 +192,11 @@ fun UniversalMT5Root(viewModel: AppViewModel) {
             }
         }
 
-        // iOS 27 floating Liquid Glass tab bar
+        // iOS 27 floating Liquid Glass tab bar — padded clear of the gesture navigation bar
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
             Row(
